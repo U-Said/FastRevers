@@ -186,7 +186,10 @@ jobs:
         with:
           pattern: FastRevers-*.zip
           merge-multiple: true
-      - name: Publish
+      # The release is made as a DRAFT: the owner's order is "first the website, then GitHub". After the
+      # draft is ready, fastrevers.com gets the new version and sizes, and only then the draft is published:
+      #   gh release edit <tag> --draft=false --latest
+      - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -205,5 +208,5 @@ jobs:
             echo '```'
           } > notes.md
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "FastRevers ${TAG#v}" --notes-file notes.md --latest
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "FastRevers ${TAG#v}" --notes-file notes.md --draft
           gh release upload "$TAG" FastRevers-*.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
