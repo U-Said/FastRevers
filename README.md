@@ -55,7 +55,7 @@
 - **Вручную.** `Pause` или двойной `Shift` исправляет последнее слово; повторное нажатие возвращает обратно.
 - **Выделенный текст.** `Shift+Pause`, либо двойной `Shift`, когда только что набранного слова нет. Буфер обмена потом возвращается как был.
 - **Обучение.** Отмените ошибочную автозамену двойным `Shift` — слово попадёт в `exceptions.txt` и больше не будет исправляться.
-- **Меню в трее.** Автопереключение, двойной Shift, автозапуск с Windows, исключения, «Конфиденциальность…», «Поддержать проект (lava.top)…», выход.
+- **Меню в трее.** Автопереключение, двойной Shift, автозапуск с Windows, исключения, «Конфиденциальность…», «[Поддержать проект (lava.top)…](https://app.lava.top/4179967925)», выход.
 
 ## macOS
 
@@ -81,14 +81,14 @@
 - **Вручную.** Двойной `Shift` исправляет последнее слово; повторное нажатие возвращает обратно.
 - **Выделенный текст.** Двойной `Shift`, когда только что набранного слова нет.
 - **Обучение.** Отмените ошибочную автозамену двойным `Shift` — слово попадёт в исключения (`~/Library/Application Support/FastRevers/exceptions.txt`).
-- **Меню в строке меню.** Автопереключение, двойной Shift, запуск при входе, исключения, «Конфиденциальность…», «Поддержать проект (lava.top)…», выход. Язык меню — как у системы.
+- **Меню в строке меню.** Автопереключение, двойной Shift, запуск при входе, исключения, «Конфиденциальность…», «[Поддержать проект (lava.top)…](https://app.lava.top/4179967925)», выход. Язык меню — как у системы.
 
 ## Особенности
 
 - Словаря нет: слово оценивается по правилам русского и английского и по спискам частых слов, поэтому возможны пропуски и ложные срабатывания.
 - В терминалах автопереключение выключено. Другие программы можно исключить строкой `@имя_программы` в файле исключений.
 - В полях паролей macOS сама скрывает нажатия от FastRevers. В Windows FastRevers не трогает классические поля паролей; поле пароля в браузере он не распознаёт, но слово исправляется только после пробела, а в паролях пробелов обычно нет.
-- Нажатия хранятся только в памяти и только для текущего слова. На диск FastRevers записывает только своё: настройки (в Windows — `FastRevers.ini`, на Mac — настройки программы в системе), файл исключений `exceptions.txt`, куда обычным текстом попадают слова, для которых вы отменили исправление, и запись автозапуска, если он включён. В сеть программа ничего не отправляет: сетевого кода в ней нет, браузер открывается только пунктами «Конфиденциальность…» и «Поддержать проект (lava.top)…». Чтобы исправить выделенный текст, FastRevers копирует его через буфер обмена, как Ctrl+C, а потом возвращает прежнее содержимое. Если в Windows включён журнал буфера обмена (Win+V) или его синхронизация, скопированный фрагмент может туда попасть (на Mac — в менеджеры буфера обмена). Исправленный текст FastRevers помечает, чтобы он туда не попадал. Подробно — в [PRIVACY.md](PRIVACY.md).
+- Нажатия хранятся только в памяти и только для текущего слова. На диск FastRevers записывает только своё: настройки (в Windows — `FastRevers.ini`, на Mac — настройки программы в системе), файл исключений `exceptions.txt`, куда обычным текстом попадают слова, для которых вы отменили исправление, и запись автозапуска, если он включён. В сеть программа ничего не отправляет: сетевого кода в ней нет, браузер открывается только пунктами «Конфиденциальность…» и «[Поддержать проект (lava.top)…](https://app.lava.top/4179967925)». Чтобы исправить выделенный текст, FastRevers копирует его через буфер обмена, как Ctrl+C, а потом возвращает прежнее содержимое. Если в Windows включён журнал буфера обмена (Win+V) или его синхронизация, скопированный фрагмент может туда попасть (на Mac — в менеджеры буфера обмена). Исправленный текст FastRevers помечает, чтобы он туда не попадал. Подробно — в [PRIVACY.md](PRIVACY.md).
 
 ## Удаление
 
@@ -115,10 +115,10 @@ reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupAppro
 ## Поддержать проект
 
 FastRevers бесплатный, без рекламы и с открытым кодом. Если программа вам пригодилась, можно сказать спасибо донатом:
-**https://app.lava.top/4179967925** → кнопка «Отправить донат». Эту же страницу открывает пункт меню «Поддержать проект (lava.top)…».
+**[https://app.lava.top/4179967925](https://app.lava.top/4179967925)** → кнопка «Отправить донат». Эту же страницу открывает пункт меню «[Поддержать проект (lava.top)…](https://app.lava.top/4179967925)».
 
-- Сумму, валюту и способ оплаты вы выбираете на странице lava.top; что доступно, зависит от страны и банка.
-- Платёж принимает платформа lava.top (LAVALANE LTD, Кипр) по своим условиям: https://lava.top/docs/terms (юридическую силу имеет английская версия).
+- Сумму, валюту и способ оплаты вы выбираете на [странице lava.top](https://app.lava.top/4179967925); что доступно, зависит от страны и банка.
+- Платёж принимает платформа lava.top (LAVALANE LTD, Кипр) по своим условиям: [https://lava.top/docs/terms](https://lava.top/docs/terms) (юридическую силу имеет английская версия).
 - Донат добровольный, ничего не открывает в программе и не возвращается.
 
 ## Сборка из исходников
@@ -174,7 +174,7 @@ Nothing else to install: no AutoHotkey, no Hammerspoon, no libraries.
 2. The FastRevers icon appears next to the clock. To start it automatically, tick **Start with Windows** in its menu.
 3. Settings (`FastRevers.ini`) and exceptions (`exceptions.txt`) are kept next to `FastRevers.exe`, or in `%APPDATA%\FastRevers` if that folder is read-only. No admin rights needed.
 
-**Usage.** Space fixes a word typed in the wrong layout. `Pause` or a double `Shift` converts the last word (press again to undo). `Shift+Pause`, or a double `Shift` with no fresh word, converts the selected text; the clipboard is restored afterwards. Undoing a wrong auto-fix adds the word to `exceptions.txt`. The tray menu: auto-switching, double Shift, start with Windows, exceptions, “Privacy…”, “Support the project (lava.top)…”, exit.
+**Usage.** Space fixes a word typed in the wrong layout. `Pause` or a double `Shift` converts the last word (press again to undo). `Shift+Pause`, or a double `Shift` with no fresh word, converts the selected text; the clipboard is restored afterwards. Undoing a wrong auto-fix adds the word to `exceptions.txt`. The tray menu: auto-switching, double Shift, start with Windows, exceptions, “Privacy…”, “[Support the project (lava.top)…](https://app.lava.top/4179967925)”, exit.
 
 **Coming from LiteSwitcher or LS?** Put `FastRevers.exe` into the folder with `LiteSwitcher.exe` (or `LS.exe`) and run it. FastRevers closes the old version, takes over its settings, exceptions and autostart if it was on (if it was turned off in Settings, it stays off), and tells you so. You can delete the old file afterwards.
 
@@ -203,7 +203,7 @@ After an update macOS may stop trusting FastRevers: remove it from **Accessibili
 - There is no dictionary: each word is judged by Russian and English spelling rules and lists of common words, so misses and false positives are possible.
 - Auto-switching is off in terminals. Exclude other apps with an `@app_name` line in the exceptions file.
 - macOS hides keystrokes in password fields from FastRevers. On Windows FastRevers skips classic password boxes; it cannot detect password fields in browsers, but a word is only fixed after Space, and passwords rarely contain spaces.
-- Keystrokes are kept in memory only, for the current word. On disk FastRevers writes only its own data: settings (`FastRevers.ini` on Windows, the app's preferences on a Mac), the exceptions file `exceptions.txt`, where words whose fix you undid are added as plain text, and the start-at-login entry if you turn it on. It sends nothing over the network: there is no network code, and a browser opens only from “Privacy…” and “Support the project (lava.top)…”. To convert selected text FastRevers copies it via the clipboard, like Ctrl+C, and then restores the previous contents. If Windows clipboard history (Win+V) or its sync is on, the copied fragment may be saved there (on a Mac, in clipboard managers); the converted text is marked so that it is not. Details: [PRIVACY.md](PRIVACY.md#privacy-policy).
+- Keystrokes are kept in memory only, for the current word. On disk FastRevers writes only its own data: settings (`FastRevers.ini` on Windows, the app's preferences on a Mac), the exceptions file `exceptions.txt`, where words whose fix you undid are added as plain text, and the start-at-login entry if you turn it on. It sends nothing over the network: there is no network code, and a browser opens only from “Privacy…” and “[Support the project (lava.top)…](https://app.lava.top/4179967925)”. To convert selected text FastRevers copies it via the clipboard, like Ctrl+C, and then restores the previous contents. If Windows clipboard history (Win+V) or its sync is on, the copied fragment may be saved there (on a Mac, in clipboard managers); the converted text is marked so that it is not. Details: [PRIVACY.md](PRIVACY.md#privacy-policy).
 
 ## Uninstall
 
@@ -230,10 +230,10 @@ reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupAppro
 ## Support the project
 
 FastRevers is free, ad-free and open source. If it is useful to you, you can say thanks with a donation:
-**https://app.lava.top/4179967925** → the «Отправить донат» (Send a donation) button. The menu item “Support the project (lava.top)…” opens the same page.
+**[https://app.lava.top/4179967925](https://app.lava.top/4179967925)** → the «Отправить донат» (Send a donation) button. The menu item “[Support the project (lava.top)…](https://app.lava.top/4179967925)” opens the same page.
 
-- You choose the amount, currency and payment method on the lava.top page; what is available depends on your country and bank.
-- The payment is accepted by the lava.top platform (LAVALANE LTD, Cyprus) under its terms: https://lava.top/docs/terms (the English version prevails).
+- You choose the amount, currency and payment method on the [lava.top page](https://app.lava.top/4179967925); what is available depends on your country and bank.
+- The payment is accepted by the lava.top platform (LAVALANE LTD, Cyprus) under its terms: [https://lava.top/docs/terms](https://lava.top/docs/terms) (the English version prevails).
 - The donation is voluntary, unlocks nothing in the app and is non-refundable.
 
 ## Building

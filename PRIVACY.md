@@ -23,7 +23,7 @@ FastRevers — бесплатная программа с открытым ко�
 
 ## Чего в программе нет
 
-Сетевого кода, телеметрии, аналитики, рекламы, автообновлений и учётных записей. FastRevers ничего не отправляет ни автору, ни кому-либо ещё. Браузер открывается только пунктами меню «Конфиденциальность…» (эта страница) и «Поддержать проект (lava.top)…».
+Сетевого кода, телеметрии, аналитики, рекламы, автообновлений и учётных записей. FastRevers ничего не отправляет ни автору, ни кому-либо ещё. Браузер открывается только пунктами меню «Конфиденциальность…» (эта страница) и «[Поддержать проект (lava.top)…](https://app.lava.top/4179967925)».
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
@@ -34,7 +34,7 @@ This program will not transfer any information to other networked systems unless
 ## Сторонние сервисы
 
 - **GitHub** — скачивание программы и Issues. Действует [политика конфиденциальности GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
-- **lava.top** — добровольный донат по пункту «Поддержать проект (lava.top)…». Платёж принимает платформа lava.top (LAVALANE LTD, Кипр). Данные плательщика обрабатывают она и её платёжные провайдеры по своим правилам: <https://lava.top/docs/terms>.
+- **lava.top** — добровольный донат по пункту «[Поддержать проект (lava.top)…](https://app.lava.top/4179967925)». Платёж принимает платформа lava.top (LAVALANE LTD, Кипр). Данные плательщика обрабатывают она и её платёжные провайдеры по своим правилам: <https://lava.top/docs/terms>.
 
 ## Сайт fastrevers.com
 
@@ -81,7 +81,7 @@ FastRevers is free, open-source software (MIT License) by [U-Said](https://githu
 
 ## What the app does not have
 
-No network code, telemetry, analytics, ads, automatic updates or accounts. FastRevers sends nothing to its author or anyone else. A browser opens only from the menu items “Privacy…” (this page) and “Support the project (lava.top)…”.
+No network code, telemetry, analytics, ads, automatic updates or accounts. FastRevers sends nothing to its author or anyone else. A browser opens only from the menu items “Privacy…” (this page) and “[Support the project (lava.top)…](https://app.lava.top/4179967925)”.
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
@@ -92,7 +92,7 @@ On Windows FastRevers skips classic password boxes. It cannot detect password fi
 ## Third-party services
 
 - **GitHub**: downloads and Issues, under [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
-- **lava.top**: voluntary donations from “Support the project (lava.top)…”. The payment is accepted by the lava.top platform (LAVALANE LTD, Cyprus); payer data is processed by it and its payment providers under their own terms: <https://lava.top/docs/terms>.
+- **lava.top**: voluntary donations from “[Support the project (lava.top)…](https://app.lava.top/4179967925)”. The payment is accepted by the lava.top platform (LAVALANE LTD, Cyprus); payer data is processed by it and its payment providers under their own terms: <https://lava.top/docs/terms>.
 
 ## Website fastrevers.com
 
