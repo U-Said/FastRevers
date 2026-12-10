@@ -3,5 +3,7 @@
 *.m text eol=lf
 *.plist text eol=lf
 *.yml text eol=lf
+extension/** text eol=lf
+tools/extension/** text eol=lf
 *.ico binary
 *.png binary

@@ -43,6 +43,25 @@ jobs:
           Get-Content selftest.txt -Encoding UTF8
           if ($p.ExitCode -ne 0) { throw "FastRevers.exe self-test: $($p.ExitCode) failed" }
 
+      # The browser extension (extension/): its JavaScript detector must decide exactly like the C core, checked
+      # against coretest --decide on every listed word and tens of thousands of generated ones. The packages for
+      # the browser stores are kept as an artifact; they are not attached to the program's releases.
+      - name: Browser extension
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          node tools/extension/build.mjs
+          if ($LASTEXITCODE) { throw 'extension build failed' }
+          node tools/extension/test-core.mjs build\Release\coretest.exe
+          if ($LASTEXITCODE) { throw "the extension's detector differs from the C core" }
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.arch == 'x64'
+        with:
+          name: FastRevers-extension
+          path: build/extension/FastRevers-Extension-*.zip
+          retention-days: 30
+
       - name: Check the binary
         shell: pwsh
         run: |

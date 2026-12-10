@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>FastRevers extension test page</title></head>
+<body>
+  <!-- tools/extension/e2e.mjs types into these fields; served from 127.0.0.1 only. -->
+  <p><input id="in1" type="text" size="60"></p>
+  <p><textarea id="ta" rows="3" cols="60"></textarea></p>
+  <div id="ce" contenteditable="true" style="border:1px solid #999;min-height:2em"></div>
+  <p><input id="pw" type="password"></p>
+  <div class="xterm"><textarea id="term" class="xterm-helper-textarea"></textarea></div>
+  <p><input id="react" type="text"></p>
+  <iframe id="fr" srcdoc="<input id=inner type=text>"></iframe>
+  <script>
+    // Like a React controlled input: the page keeps its own copy of the value, updated on every input event.
+    window.reactState = '';
+    document.getElementById('react').addEventListener('input', e => { window.reactState = e.target.value; });
+  </script>
+</body>
+</html>

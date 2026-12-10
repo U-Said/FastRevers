@@ -83,6 +83,18 @@
 - **Обучение.** Отмените ошибочную автозамену двойным `Shift` — слово попадёт в исключения (`~/Library/Application Support/FastRevers/exceptions.txt`).
 - **Меню в строке меню.** Автопереключение, двойной Shift, запуск при входе, исключения, «Конфиденциальность…», «[Поддержать проект (lava.top)…](https://app.lava.top/4179967925)», выход. Язык меню — как у системы.
 
+## Расширение для браузеров
+
+Тот же FastRevers, но внутри браузера: для Chrome, Edge, Opera, Яндекс Браузера, Brave и Firefox. Пригодится там, где программу поставить нельзя: на Linux, Chromebook или рабочем компьютере. Распознаёт слова так же, как программа: код проверяется на совпадение решений с её ядром при каждой сборке.
+
+> Расширение готовится к публикации в магазинах браузеров. До этого его можно собрать из исходников (`node tools/extension/build.mjs`) и загрузить вручную: в Chrome — `chrome://extensions` → **Режим разработчика** → **Загрузить распакованное** → папка `build/extension/chrome`; в Firefox — `about:debugging` → **Этот Firefox** → **Загрузить временное дополнение** → `build/extension/firefox/manifest.json`.
+
+- **Как пользоваться.** Так же, как программой: пробел исправляет слово, `Pause` или двойной `Shift` — последнее слово (сразу после автоисправления — отменяет его и запоминает слово в исключениях), `Shift+Pause` или пункт **Исправить раскладку выделенного** в меню правой кнопки — выделенный текст. В окне расширения: автопереключение, двойной Shift, «Не исправлять на _имя сайта_», исключения, «Конфиденциальность», «[Поддержать проект (lava.top)](https://app.lava.top/4179967925)».
+- **Раскладку системы расширение не переключает** — браузер этого не позволяет. После исправления переключите её сами (`Win+Пробел`, на Mac — `Control+Пробел`). Пока вы этого не сделали, расширение исправляет и следующие слова, в том числе однобуквенные («в», «и»).
+- **Где работает.** В обычных полях ввода, многострочных полях и редактируемых областях сайтов. Не работает в полях паролей, в терминалах на сайтах, в адресной строке, на служебных страницах браузера и в магазинах расширений. В редакторах со своим устройством текста (например, Google Docs) автоисправление не срабатывает: расширение заменяет слово, только если точно видит его перед курсором.
+- **Буфер обмена не используется**: выделенный текст расширение берёт прямо из поля. Настройки и исключения хранятся только в этом браузере на этом компьютере. Сетевого кода нет. Подробно — в [PRIVACY.md](PRIVACY.md#расширение-для-браузеров).
+- **Вместе с программой.** На компьютере с программой FastRevers расширение не нужно. Если стоят оба, программа успевает исправить слово раньше, а расширение повторно его не трогает.
+
 ## Особенности
 
 - Словаря нет: слово оценивается по правилам русского и английского и по спискам частых слов, поэтому возможны пропуски и ложные срабатывания.
@@ -125,7 +137,8 @@ FastRevers бесплатный, без рекламы и с открытым к
 
 - **Windows** (Visual Studio 2022 с C++): `cmake -S . -B build -A x64` (или `-A ARM64`), затем `cmake --build build --config Release`. Проверки: `build\Release\FastRevers.exe --selftest report.txt` и `tools\e2e_windows.ps1`.
 - **macOS** (Xcode Command Line Tools): `bash macos/build.sh`, проверка: `build/macos/FastRevers.app/Contents/MacOS/FastRevers --selftest`.
-- Логика распознавания общая для обеих систем: `core/ls_core.c`. Прежние версии-скрипты лежат в `legacy/`.
+- **Расширение для браузеров** (Node.js 22+, без пакетов): `node tools/extension/build.mjs` собирает `build/extension/` и zip-архивы для магазинов. Проверки: `node tools/extension/test-core.mjs build\Release\coretest.exe` (решения JavaScript-версии сверяются с ядром на C) и `node tools/extension/e2e.mjs` (набор текста в настоящих Chrome и Firefox с временными профилями).
+- Логика распознавания общая для обеих систем: `core/ls_core.c`; расширение для браузеров — её построчный перенос на JavaScript (`extension/core.js`), списки слов берутся из `ls_core.c` при сборке. Прежние версии-скрипты лежат в `legacy/`.
 
 ## Политика подписи кода (Code signing policy)
 
@@ -198,6 +211,18 @@ After an update macOS may stop trusting FastRevers: remove it from **Accessibili
 
 **Coming from the Hammerspoon version?** Remove `require("LS")` from `~/.hammerspoon/init.lua` and choose **Reload Config**. Learned exceptions are moved over automatically.
 
+## Browser extension
+
+The same FastRevers inside the browser: for Chrome, Edge, Opera, Yandex Browser, Brave and Firefox. Useful where the app cannot be installed: on Linux, a Chromebook or a work computer. It judges words exactly like the app: every build checks that its decisions match the app's detector.
+
+> The extension is being prepared for the browser stores. Until then you can build it from source (`node tools/extension/build.mjs`) and load it by hand: in Chrome, `chrome://extensions` → **Developer mode** → **Load unpacked** → the `build/extension/chrome` folder; in Firefox, `about:debugging` → **This Firefox** → **Load Temporary Add-on** → `build/extension/firefox/manifest.json`.
+
+- **Usage.** As with the app: Space fixes a word, `Pause` or a double `Shift` converts the last word (right after an automatic fix it undoes the fix and remembers the word as an exception), `Shift+Pause` or **Fix the layout of the selection** in the right-click menu converts the selected text. The extension's popup: auto-switching, double Shift, “Don't fix on _site name_”, exceptions, “Privacy”, “[Support the project (lava.top)](https://app.lava.top/4179967925)”.
+- **The extension cannot switch the system layout**: browsers do not allow it. After a fix, switch it yourself (`Win+Space`, `Control+Space` on a Mac). Until you do, the extension keeps fixing the next words too, one-letter ones included.
+- **Where it works.** In ordinary input fields, text areas and editable areas of web pages. Not in password fields, terminals on web pages, the address bar, the browser's own pages or extension stores. In editors that keep text their own way (Google Docs, for example) there is no automatic fix: the extension replaces a word only when it sees exactly that word before the caret.
+- **No clipboard**: the extension reads the selected text straight from the field. Settings and exceptions stay in this browser on this computer. There is no network code. Details: [PRIVACY.md](PRIVACY.md#browser-extension).
+- **Together with the app.** On a computer with the FastRevers app you do not need the extension. If both are installed, the app fixes the word first and the extension leaves it alone.
+
 ## Notes
 
 - There is no dictionary: each word is judged by Russian and English spelling rules and lists of common words, so misses and false positives are possible.
@@ -240,7 +265,8 @@ FastRevers is free, ad-free and open source. If it is useful to you, you can say
 
 - **Windows** (Visual Studio 2022 with C++): `cmake -S . -B build -A x64` (or `-A ARM64`), then `cmake --build build --config Release`.
 - **macOS** (Xcode Command Line Tools): `bash macos/build.sh`.
-- The detector is shared by both apps: `core/ls_core.c`. The old script versions are in `legacy/`.
+- **Browser extension** (Node.js 22+, no packages): `node tools/extension/build.mjs` builds `build/extension/` and the zip packages for the stores. Checks: `node tools/extension/test-core.mjs build\Release\coretest.exe` (the JavaScript port must decide like the C core) and `node tools/extension/e2e.mjs` (typing in real Chrome and Firefox with throw-away profiles).
+- The detector is shared by both apps: `core/ls_core.c`; the browser extension carries a line-by-line JavaScript port of it (`extension/core.js`) and takes the word lists from `ls_core.c` at build time. The old script versions are in `legacy/`.
 
 ## Code signing policy
 

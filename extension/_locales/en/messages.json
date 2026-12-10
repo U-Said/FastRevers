@@ -1,0 +1,62 @@
+{
+  "extName": {
+    "message": "FastRevers — wrong keyboard layout fixer"
+  },
+  "extDescription": {
+    "message": "Fixes words typed in the wrong keyboard layout, Russian ↔ English, as you type. Free and open source; sends nothing anywhere."
+  },
+  "menuConvert": {
+    "message": "Fix the layout of the selection"
+  },
+  "optAuto": {
+    "message": "Auto-switching"
+  },
+  "optDoubleShift": {
+    "message": "Double Shift to fix"
+  },
+  "optSiteOff": {
+    "message": "Don't fix on $SITE$",
+    "placeholders": {
+      "site": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "noPage": {
+    "message": "FastRevers is not active on this page. If you have just installed the extension, reload the page (F5). Browsers keep extensions out of their own pages and extension stores."
+  },
+  "hintLayout": {
+    "message": "The extension cannot switch the system layout: after a fix, switch it yourself (Win+Space; Control+Space on a Mac)."
+  },
+  "hintKeys": {
+    "message": "Pause or double Shift fixes the last word or undoes a fix (the word is then remembered as an exception). Shift+Pause or the right-click menu fixes the selected text."
+  },
+  "linkExceptions": {
+    "message": "Exceptions…"
+  },
+  "linkPrivacy": {
+    "message": "Privacy"
+  },
+  "linkDonate": {
+    "message": "Support the project (lava.top)"
+  },
+  "excHeader1": {
+    "message": "# FastRevers exceptions. One word per line: it will not be auto-fixed."
+  },
+  "excHeader2": {
+    "message": "# A line like @example.com turns auto-switching off on that site."
+  },
+  "optionsTitle": {
+    "message": "FastRevers — exceptions"
+  },
+  "optionsIntro": {
+    "message": "Words whose fix you undid (Pause or double Shift right after a fix) are added here by themselves. The list is kept only in this browser on this computer."
+  },
+  "optionsSave": {
+    "message": "Save"
+  },
+  "optionsSaved": {
+    "message": "Saved"
+  }
+}
