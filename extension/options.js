@@ -4,6 +4,7 @@ const $ = id => document.getElementById(id);
 
 document.documentElement.lang = api.i18n.getUILanguage().toLowerCase().startsWith('ru') ? 'ru' : 'en';
 for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = api.i18n.getMessage(el.dataset.i18n);
+document.getElementById('privacy').href = api.i18n.getMessage('privacyUrl');
 document.title = api.i18n.getMessage('optionsTitle');
 
 const box = $('exceptions');

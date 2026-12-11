@@ -2,7 +2,7 @@
 
 **Русский** · [English](#privacy-policy)
 
-Редакция от 10 декабря 2026 г., для FastRevers 2.2 и расширения FastRevers для браузеров 1.0 (раздел [«Расширение для браузеров»](#расширение-для-браузеров)). До версии 2.2 программа называлась LiteSwitcher, до 2.1 — LS. Прежние редакции — в истории этого файла в git.
+Редакция от 11 декабря 2026 г., для FastRevers 2.2 и расширения FastRevers для браузеров 1.0 (раздел [«Расширение для браузеров»](#расширение-для-браузеров)). До версии 2.2 программа называлась LiteSwitcher, до 2.1 — LS. Прежние редакции — в истории этого файла в git.
 
 ## Кто отвечает
 
@@ -35,6 +35,7 @@ This program will not transfer any information to other networked systems unless
 
 - **GitHub** — скачивание программы и Issues. Действует [политика конфиденциальности GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 - **lava.top** — добровольный донат по пункту «[Поддержать проект (lava.top)…](https://app.lava.top/4179967925)». Платёж принимает платформа lava.top (LAVALANE LTD, Кипр). Данные плательщика обрабатывают она и её платёжные провайдеры по своим правилам: <https://lava.top/docs/terms>.
+- **Магазины расширений** — Chrome Web Store (Google), Microsoft Edge Add-ons (Microsoft), Firefox Add-ons (Mozilla) и Opera add-ons (Opera). Через них расширение устанавливается и обновляется; они обрабатывают данные по своим политикам. В их панелях автор видит только общие цифры: число установок и пользователей и их разбивку (например, по странам, языкам или версиям), а также отзывы, которые пользователи публикуют сами. Сведений об отдельных пользователях у автора нет.
 
 ## Сайт fastrevers.com
 
@@ -44,19 +45,19 @@ This program will not transfer any information to other networked systems unless
 
 ## Расширение для браузеров
 
-Расширение FastRevers для Chrome, Edge, Opera, Яндекс Браузера, Brave и Firefox работает только внутри браузера и распознаёт слова так же, как программа.
+Расширение FastRevers для Chrome, Edge, Opera, Яндекс Браузера, Brave и Firefox работает только внутри браузера и распознаёт слова так же, как программа. Раздел относится к расширению в каждом из этих браузеров, в том числе в Microsoft Edge.
 
 **Что расширение обрабатывает** — только на открытой странице и только в её памяти:
 
-- **Нажатия клавиш текущего слова** в полях ввода: какая клавиша нажата, с Shift или CapsLock, и какой символ она дала, не больше 100 клавиш. Слово забывается при Enter, Tab, стрелках, клике мышью, переходе в другое поле, уходе со страницы и сочетаниях с Ctrl, Alt или Cmd. В полях паролей и в терминалах на сайтах нажатия не учитываются.
-- **Текст перед курсором** в поле, где вы печатаете: перед заменой расширение сверяет его с набранным словом, чтобы не испортить чужой текст.
-- **Выделенный текст**, когда вы исправляете его через `Shift+Pause` или меню правой кнопки. Расширение берёт его прямо из поля; буфер обмена не используется.
-- **Имя сайта** открытой страницы (например, `example.com`) — чтобы сверить его со строками `@сайт` в исключениях и показать в окне расширения.
+- **Нажатия клавиш текущего слова** в полях ввода: какая клавиша нажата, с Shift или CapsLock, и какой символ она дала, не больше 100 клавиш слова. Последнее слово хранится, пока вы не начнёте следующее, чтобы его можно было исправить или отменить исправление. Слово забывается при Enter, Tab, стрелках, Esc и других клавишах, которые не печатают символ, при клике мышью, переходе в другое поле, вкладку или окно и при сочетаниях с Ctrl, Alt, Win или Cmd; при закрытии страницы память освобождается. Нажатия не учитываются в полях паролей, почты и чисел и в веб-терминалах на основе xterm.js. Если сайт показывает пароль открытым текстом, такое поле считается обычным.
+- **Текст перед курсором** в поле, где вы печатаете, — столько символов, сколько в текущем слове: при каждом нажатии и перед заменой расширение сверяет его с набранным словом, чтобы не испортить чужой текст.
+- **Выделенный текст**, когда вы исправляете его через `Shift+Pause` или меню правой кнопки, а также через `Pause` или двойной Shift, если текущего слова нет. Расширение берёт его прямо из поля; буфер обмена не используется.
+- **Имя сайта** страницы или встроенного в неё кадра (например, `example.com`) — чтобы сверить его со строками `@сайт` в исключениях и показать имя страницы в окне расширения. Сохраняется, только если вы выключили исправление на этом сайте.
 
 **Что хранится.** В хранилище расширения в этом браузере на этом компьютере (`storage.local`):
 
 - настройки: автопереключение и двойной Shift;
-- текст исключений: слова, исправление которых вы отменили, строки, которые вы добавили сами, и сайты, где вы выключили исправление. В нём могут оказаться имена и другие слова, которые вы набирали.
+- текст исключений: слова, исправление которых вы отменили (в том виде, как они были набраны), строки, которые вы добавили сами, и сайты, где вы выключили исправление. В нём могут оказаться имена и другие слова, которые вы набирали.
 
 Синхронизация браузера (`storage.sync`) не используется, так что исключения не попадают в облако браузера. Историю, закладки, cookies и содержимое страниц вне полей ввода расширение не читает.
 
@@ -66,7 +67,9 @@ This program will not transfer any information to other networked systems unless
 - **`storage`** — хранить настройки и исключения;
 - **`contextMenus`** — пункт «Исправить раскладку выделенного» в меню правой кнопки.
 
-**Чего в расширении нет:** сетевого кода, телеметрии, аналитики, рекламы, учётных записей и загружаемого кода. Расширение ничего не отправляет ни автору, ни кому-либо ещё. Сайты открываются только ссылками в окне расширения и на странице исключений: «Конфиденциальность» (эта страница), «[Поддержать проект (lava.top)](https://app.lava.top/4179967925)» и fastrevers.com. Устанавливает и обновляет расширение магазин браузера по своим правилам (Chrome Web Store, Microsoft Edge Add-ons, Firefox Add-ons и др.).
+**Чего в расширении нет:** сетевого кода, телеметрии, аналитики, рекламы, учётных записей и загружаемого кода. Расширение ничего не отправляет ни автору, ни кому-либо ещё. Сайты открываются только ссылками в окне расширения и на странице исключений: «Конфиденциальность» (эта страница), «[Поддержать проект (lava.top)](https://app.lava.top/4179967925)» и fastrevers.com. Устанавливает и обновляет расширение магазин браузера по своим правилам (Chrome Web Store, Microsoft Edge Add-ons, Firefox Add-ons и др.). Обращение с данными в расширении соответствует политике Chrome Web Store о данных пользователей (Chrome Web Store User Data Policy), включая требования Limited Use.
+
+**Что видит сайт.** Исправленное слово расширение вставляет в поле как обычный ввод. Сайт видит его так же, как набранный вами текст, и обрабатывает или отправляет по своим правилам. Нажатие пробела или Pause, которым расширение исправляет слово, сайт не получает.
 
 **Удаление.** Удалите расширение на странице расширений браузера (`chrome://extensions`, `edge://extensions`, в Firefox — `about:addons`). Браузер удалит вместе с ним его настройки и исключения.
 
@@ -88,7 +91,7 @@ This program will not transfer any information to other networked systems unless
 
 [Русский](#конфиденциальность-fastrevers) · **English**
 
-Version of 10 December 2026, for FastRevers 2.2 and the FastRevers browser extension 1.0 (see [Browser extension](#browser-extension)). Before version 2.2 the app was called LiteSwitcher, and LS before 2.1. Earlier versions are in this file's git history.
+Version of 11 December 2026, for FastRevers 2.2 and the FastRevers browser extension 1.0 (see [Browser extension](#browser-extension)). Before version 2.2 the app was called LiteSwitcher, and LS before 2.1. Earlier versions are in this file's git history.
 
 ## Who is responsible
 
@@ -121,6 +124,7 @@ On Windows FastRevers skips classic password boxes. It cannot detect password fi
 
 - **GitHub**: downloads and Issues, under [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 - **lava.top**: voluntary donations from “[Support the project (lava.top)…](https://app.lava.top/4179967925)”. The payment is accepted by the lava.top platform (LAVALANE LTD, Cyprus); payer data is processed by it and its payment providers under their own terms: <https://lava.top/docs/terms>.
+- **Extension stores**: Chrome Web Store (Google), Microsoft Edge Add-ons (Microsoft), Firefox Add-ons (Mozilla) and Opera add-ons (Opera). They install and update the extension and handle data under their own policies. In their dashboards the author sees only totals: installs and users and their breakdown (for example by country, language or version), plus reviews that users publish themselves; nothing about individual users.
 
 ## Website fastrevers.com
 
@@ -130,19 +134,19 @@ On Windows FastRevers skips classic password boxes. It cannot detect password fi
 
 ## Browser extension
 
-The FastRevers extension for Chrome, Edge, Opera, Yandex Browser, Brave and Firefox works only inside the browser and judges words exactly like the app.
+The FastRevers extension for Chrome, Edge, Opera, Yandex Browser, Brave and Firefox works only inside the browser and judges words exactly like the app. This section applies to the extension in each of these browsers, Microsoft Edge included.
 
 **What the extension processes**, only on the open page and only in its memory:
 
-- **The keys of the current word** in input fields: which key was pressed, with Shift or CapsLock, and which character it produced, at most 100 keys. The word is forgotten on Enter, Tab, arrows, a mouse click, moving to another field, leaving the page and shortcuts with Ctrl, Alt or Cmd. Keys in password fields and in terminals on web pages are ignored.
-- **The text before the caret** in the field you are typing in: before replacing a word, the extension checks that this text matches the typed word, so that it never damages other text.
-- **Selected text**, when you convert it with `Shift+Pause` or the right-click menu. The extension reads it straight from the field; the clipboard is not used.
-- **The site name** of the open page (for example `example.com`), to check it against `@site` lines in the exceptions and to show it in the extension's popup.
+- **The keys of the current word** in input fields: which key was pressed, with Shift or CapsLock, and which character it produced, at most 100 keys of the word. The last word is kept until you start the next one, so that you can fix it or undo a fix. The word is forgotten on Enter, Tab, arrows, Esc and other keys that type no character, a mouse click, moving to another field, tab or window, and shortcuts with Ctrl, Alt, Win or Cmd; closing the page frees the memory. Keys are ignored in password, e-mail and number fields and in web terminals built on xterm.js. If a site shows a password as plain text, that field counts as an ordinary one.
+- **The text before the caret** in the field you are typing in, as many characters as the current word has: on each key press and before a replacement the extension checks that it matches the typed word, so that it never damages other text.
+- **Selected text**, when you convert it with `Shift+Pause` or the right-click menu, or with `Pause` or a double Shift when there is no current word. The extension reads it straight from the field; the clipboard is not used.
+- **The site name** of the page or of a frame embedded in it (for example `example.com`), to check it against `@site` lines in the exceptions and to show the page's name in the extension's popup. It is stored only if you turn fixing off on that site.
 
 **What is stored.** In the extension's storage in this browser on this computer (`storage.local`):
 
 - settings: auto-switching and double Shift;
-- the exceptions text: words whose fix you undid, lines you added yourself, and sites where you turned fixing off. It may contain names and other words you typed.
+- the exceptions text: words whose fix you undid (as they were typed), lines you added yourself, and sites where you turned fixing off. It may contain names and other words you typed.
 
 Browser sync (`storage.sync`) is not used, so the exceptions do not go to the browser's cloud. The extension does not read history, bookmarks, cookies or page content outside input fields.
 
@@ -152,7 +156,9 @@ Browser sync (`storage.sync`) is not used, so the exceptions do not go to the br
 - **`storage`**, to keep the settings and exceptions;
 - **`contextMenus`**, for the “Fix the layout of the selection” item in the right-click menu.
 
-**What the extension does not have:** no network code, telemetry, analytics, ads, accounts or remotely loaded code. It sends nothing to its author or anyone else. Websites open only from the links in its popup and exceptions page: “Privacy” (this page), “[Support the project (lava.top)](https://app.lava.top/4179967925)” and fastrevers.com. The extension is installed and updated by the browser's store under its own terms (Chrome Web Store, Microsoft Edge Add-ons, Firefox Add-ons and others).
+**What the extension does not have:** no network code, telemetry, analytics, ads, accounts or remotely loaded code. It sends nothing to its author or anyone else. Websites open only from the links in its popup and exceptions page: “Privacy” (this page), “[Support the project (lava.top)](https://app.lava.top/4179967925)” and fastrevers.com. The extension is installed and updated by the browser's store under its own terms (Chrome Web Store, Microsoft Edge Add-ons, Firefox Add-ons and others). The extension's handling of user data complies with the Chrome Web Store User Data Policy, including the Limited Use requirements.
+
+**What the site sees.** The extension inserts the fixed word into the field as ordinary input. The site sees it like any text you type and handles or sends it under its own rules. The Space or Pause press that triggers a fix is not passed to the site.
 
 **Removal.** Remove the extension on the browser's extensions page (`chrome://extensions`, `edge://extensions`, `about:addons` in Firefox). The browser deletes its settings and exceptions with it.
 

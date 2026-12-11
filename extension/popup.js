@@ -5,6 +5,7 @@ const t = (key, ...args) => api.i18n.getMessage(key, args);
 
 document.documentElement.lang = api.i18n.getUILanguage().toLowerCase().startsWith('ru') ? 'ru' : 'en';
 for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+document.getElementById('privacy').href = api.i18n.getMessage('privacyUrl');
 $('ver').textContent = api.runtime.getManifest().version;
 $('openOptions').addEventListener('click', e => {
   e.preventDefault();

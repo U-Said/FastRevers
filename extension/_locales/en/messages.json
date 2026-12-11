@@ -27,13 +27,16 @@
     "message": "FastRevers is not active on this page. If you have just installed the extension, reload the page (F5). Browsers keep extensions out of their own pages and extension stores."
   },
   "hintLayout": {
-    "message": "The extension cannot switch the system layout: after a fix, switch it yourself (Win+Space; Control+Space on a Mac)."
+    "message": "The extension cannot switch the system layout: after a fix, switch it yourself (Win+Space; Control+Space on a Mac; on Linux, your system's shortcut)."
   },
   "hintKeys": {
     "message": "Pause or double Shift fixes the last word or undoes a fix (the word is then remembered as an exception). Shift+Pause or the right-click menu fixes the selected text."
   },
   "linkExceptions": {
     "message": "Exceptions…"
+  },
+  "privacyUrl": {
+    "message": "https://github.com/U-Said/FastRevers/blob/main/PRIVACY.md#browser-extension"
   },
   "linkPrivacy": {
     "message": "Privacy"
