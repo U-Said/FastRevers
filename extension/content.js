@@ -304,7 +304,8 @@
       else manualConvert(f);
       return;
     }
-    if (!f) {
+    // No field, or a site the user switched off: no keys are kept. The selection can still be fixed by hand.
+    if (!f || siteOff()) {
       resetAll();
       return;
     }
