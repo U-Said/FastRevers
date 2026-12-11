@@ -1,0 +1,92 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>FastRevers</title>
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; width: 1280px; height: 800px; overflow: hidden; }
+  body {
+    font: 16px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    color: #f6efe8;
+    background:
+      radial-gradient(900px 600px at 0% 0%, #5a2a0b 0%, transparent 60%),
+      radial-gradient(700px 500px at 100% 100%, #3a1a07 0%, transparent 65%),
+      #17110d;
+    display: grid; grid-template-columns: 430px 1fr; gap: 44px; align-items: center; padding: 0 56px 0 64px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 34px; font-weight: 600; font-size: 18px; letter-spacing: .2px; }
+  .brand img { width: 40px; height: 40px; border-radius: 9px; }
+  h1 { font: 700 44px/1.08 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; margin: 0 0 18px; letter-spacing: -.6px; }
+  h1 em { font-style: normal; color: #ff9a4d; }
+  .sub { font-size: 18px; line-height: 1.5; color: #d9c9bb; margin: 0; }
+  .pair { margin-top: 30px; display: grid; gap: 10px; }
+  .pair div { font: 20px/1.3 "Cascadia Mono", Consolas, monospace; padding: 12px 16px; border-radius: 10px; }
+  .was { background: #2a1f18; color: #a9978a; text-decoration: line-through; text-decoration-color: #ff9a4d88; }
+  .now { background: #ff9a4d; color: #1d130c; font-weight: 600; }
+  .pair i { font-style: normal; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; color: #a9978a; margin: 4px 0 -4px 4px; }
+
+  .win { position: relative; height: 600px; border-radius: 14px; background: #fff; color: #1d1d1f;
+    box-shadow: 0 30px 80px #0009, 0 0 0 1px #ffffff14; overflow: hidden; }
+  .bar { height: 50px; background: #eef0f3; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid #dfe2e6; }
+  .dots { display: flex; gap: 7px; }
+  .dots span { width: 12px; height: 12px; border-radius: 50%; background: #d3d6db; }
+  .url { flex: 1; height: 32px; border-radius: 16px; background: #fff; display: flex; align-items: center; padding: 0 16px;
+    font-size: 14px; color: #4a4d52; border: 1px solid #e2e5e9; }
+  .tb { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; }
+  .tb.on { background: #ffe2cc; box-shadow: 0 0 0 2px #ff9a4d; }
+  .tb img { width: 20px; height: 20px; }
+  .page { padding: 26px 30px; }
+  .meta { display: grid; grid-template-columns: 70px 1fr; gap: 10px 8px; font-size: 15px; color: #6b6e74; margin-bottom: 16px; }
+  .meta b { font-weight: 500; color: #1d1d1f; }
+  textarea { width: 100%; height: 300px; resize: none; border: 1px solid #dfe2e6; border-radius: 10px; padding: 16px 18px;
+    font: 20px/1.55 "Segoe UI", system-ui, sans-serif; color: #1d1d1f; outline: none; caret-color: #c25a12; }
+  textarea:focus { border-color: #ffb27a; box-shadow: 0 0 0 3px #ffe2cc; }
+  .send { margin-top: 14px; display: inline-block; padding: 9px 22px; border-radius: 9px; background: #1d1d1f; color: #fff; font-size: 15px; }
+  .shot { position: absolute; border-radius: 12px; box-shadow: 0 18px 50px #0005, 0 0 0 1px #0000001a; background: #fff; }
+  .popup { top: 58px; right: 12px; }
+  .full { top: 50px; left: 0; border-radius: 0; box-shadow: none; }
+</style>
+</head>
+<body>
+  <section>
+    <div class="brand"><img src="/icon.png" alt=""> FastRevers</div>
+    <h1 id="h"></h1>
+    <p class="sub" id="sub"></p>
+    <div class="pair" id="pair" hidden>
+      <i id="wasLabel"></i><div class="was" id="was"></div>
+      <i id="nowLabel"></i><div class="now" id="now"></div>
+    </div>
+  </section>
+  <div class="win">
+    <div class="bar">
+      <div class="dots"><span></span><span></span><span></span></div>
+      <div class="url" id="url">example.com</div>
+      <div class="tb" id="tb"><img src="/icon.png" alt=""></div>
+    </div>
+    <div class="page" id="page">
+      <div class="meta"><span id="toL"></span><b id="to"></b><span id="subjL"></span><b id="subj"></b></div>
+      <textarea id="ta" spellcheck="false"></textarea>
+      <div class="send" id="send"></div>
+    </div>
+    <img class="shot" id="shot" hidden alt="">
+  </div>
+<script>
+  window.setup = d => {
+    for (const k of ['h', 'sub', 'was', 'now', 'wasLabel', 'nowLabel', 'toL', 'to', 'subjL', 'subj', 'send'])
+      if (d[k] !== undefined) document.getElementById(k)[k === 'h' ? 'innerHTML' : 'textContent'] = d[k];
+    document.getElementById('pair').hidden = !d.was;
+    if (d.url) document.getElementById('url').textContent = d.url;
+    if (d.text !== undefined) document.getElementById('ta').value = d.text;
+    const shot = document.getElementById('shot');
+    if (d.shot) {
+      shot.src = d.shot; shot.className = 'shot ' + d.shotClass; shot.hidden = false;
+      document.getElementById('tb').classList.toggle('on', d.shotClass === 'popup');
+      if (d.shotClass === 'full') document.getElementById('page').hidden = true;
+    }
+    return true;
+  };
+</script>
+</body>
+</html>
