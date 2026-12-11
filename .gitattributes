@@ -7,3 +7,7 @@ extension/** text eol=lf
 tools/extension/** text eol=lf
 *.ico binary
 *.png binary
+# GitHub language stats: build helpers, screenshot/demo pages and the old script versions are not the app
+tools/** linguist-vendored
+art/** linguist-vendored
+legacy/** linguist-vendored

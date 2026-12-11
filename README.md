@@ -2,7 +2,145 @@
 
 <img src="docs/fastrevers-tablo.gif" width="200" alt="FastRevers">
 
-**Русский** · [English](#english) · Сайт: [fastrevers.com](https://fastrevers.com)
+**English** · [Русский](#русский) · Website: [fastrevers.com](https://fastrevers.com)
+
+<a id="english"></a>
+
+**FastRevers™** is a lightweight RU/EN keyboard layout switcher for Windows and macOS, a Punto Switcher alternative. One small app, no installer: download, unzip, run.
+
+> **LiteSwitcher is now FastRevers.** Since version 2.2 the app is called FastRevers (it was LS up to 2.1 and LiteSwitcher in 2.1), and this repository moved here from github.com/U-Said/LiteSwitcher; old links lead here. FastRevers takes over the settings, exceptions and autostart of the earlier version by itself.
+> **Beware:** LiteSwitcher.exe files in other GitHub repositories have nothing to do with this app, and VirusTotal detects them as a trojan. Do not download or run them.
+
+![FastRevers: fix examples and the menu](docs/demo-en.png)
+
+Typed `ghbdtn` when you meant «привет»? FastRevers notices it when you press Space, retypes the word and switches the layout. If it misses one, fix it yourself with a double `Shift`. No dictionaries, and nothing is sent anywhere.
+
+**Like FastRevers? [Support the project with a donation](https://app.lava.top/4179967925)** ([details](#support-the-project))
+
+## Download
+
+| System | File |
+|---|---|
+| **Windows 10/11** on Intel or AMD (x64) | [FastRevers-Windows.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows.zip) |
+| **Windows 11 on ARM**: Snapdragon (Surface Pro 11/12 etc.) | [FastRevers-Windows-arm64.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows-arm64.zip) |
+| **macOS 11+**, Apple Silicon and Intel | [FastRevers-macOS.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-macOS.zip) |
+
+Nothing else to install: no AutoHotkey, no Hammerspoon, no libraries.
+
+**Official builds are published only on this repository's [Releases](https://github.com/U-Said/FastRevers/releases) page.** Do not download FastRevers from other sites or other repositories. The SHA-256 checksums of every release are in `SHA256SUMS.txt` next to the archives. To check an archive on Windows: `Get-FileHash FastRevers-Windows.zip` in PowerShell; on a Mac: `shasum -a 256 FastRevers-macOS.zip`.
+
+[Privacy](PRIVACY.md#privacy-policy) · [Code signing policy](CODE_SIGNING.md) · [Security](SECURITY.md#security-policy) · [Uninstall](#uninstall)
+
+## At a glance
+
+![FastRevers at a glance: getting started, keys, good to know](docs/billboard-en.png)
+
+## Windows (English)
+
+1. Unzip the archive for your CPU into a folder that is not synced to the cloud, for example `%LOCALAPPDATA%\Programs\FastRevers` (paste this path into the File Explorer address bar), and run `FastRevers.exe`. If Windows says “Windows protected your PC”, click **More info → Run anyway**: the app is not signed with a paid certificate.
+2. The FastRevers icon appears next to the clock. To start it automatically, tick **Start with Windows** in its menu.
+3. Settings (`FastRevers.ini`) and exceptions (`exceptions.txt`) are kept next to `FastRevers.exe`, or in `%APPDATA%\FastRevers` if that folder is read-only. No admin rights needed.
+
+**Usage.** Space fixes a word typed in the wrong layout. `Pause` or a double `Shift` converts the last word (press again to undo). `Shift+Pause`, or a double `Shift` with no fresh word, converts the selected text; the clipboard is restored afterwards. Undoing a wrong auto-fix adds the word to `exceptions.txt`. The tray menu: auto-switching, double Shift, start with Windows, exceptions, “Privacy…”, “[Support the project (lava.top)…](https://app.lava.top/4179967925)”, exit.
+
+**Coming from LiteSwitcher or LS?** Put `FastRevers.exe` into the folder with `LiteSwitcher.exe` (or `LS.exe`) and run it. FastRevers closes the old version, takes over its settings, exceptions and autostart if it was on (if it was turned off in Settings, it stays off), and tells you so. You can delete the old file afterwards.
+
+**Coming from the AutoHotkey version?** Put `FastRevers.exe` into the folder with `LS.ahk`: your exceptions are kept. FastRevers does not touch the old script or its autostart itself: if LS.ahk is still running or still in Startup, it tells you how to close and remove it. Turn on FastRevers's own autostart in its menu.
+
+## macOS (English)
+
+> The macOS version is built and passes automated checks on a Mac (layouts, word detection), but has not been tried by hand on a real Mac yet. If something misbehaves, please open an [issue](https://github.com/U-Said/FastRevers/issues).
+
+1. Unzip `FastRevers-macOS.zip` and drag **FastRevers.app** to **Applications**.
+2. Open FastRevers. It is not notarized, so macOS blocks the first launch: open **System Settings → Privacy & Security** and click **Open Anyway** at the bottom (on macOS 14 and older: right-click FastRevers.app → **Open**).
+3. Allow FastRevers in **Privacy & Security → Accessibility**. A few seconds later its icon in the menu bar turns solid and FastRevers is working.
+4. You need two input sources: an English one (**ABC** or **U.S.**) and **Russian** or **Russian – PC**.
+5. To start FastRevers automatically, tick **Open at login** in its menu.
+
+After an update macOS may stop trusting FastRevers: remove it from **Accessibility** with “−” and enable it again.
+
+**Coming from LiteSwitcher or LS?** Drag FastRevers.app to Applications and open it: it closes the old version and takes over its settings, exceptions and login item if it was on. Then move LiteSwitcher.app (or LS.app) to the Trash, remove it from **Accessibility** with “−” and enable FastRevers there.
+
+**Usage.** Space or Return fixes a word typed in the wrong layout. A double `Shift` converts the last word (press again to undo), or the selected text when there is no fresh word. Undoing a wrong auto-fix adds the word to `~/Library/Application Support/FastRevers/exceptions.txt`.
+
+**Coming from the Hammerspoon version?** Remove `require("LS")` from `~/.hammerspoon/init.lua` and choose **Reload Config**. Learned exceptions are moved over automatically.
+
+## Browser extension
+
+The same FastRevers inside the browser: for Chrome, Edge, Opera, Yandex Browser, Brave and Firefox. Useful where the app cannot be installed: on Linux, a Chromebook or a work computer. It judges words exactly like the app: every build checks that its decisions match the app's detector.
+
+> The extension is being prepared for the browser stores. Until then you can build it from source (`node tools/extension/build.mjs`) and load it by hand: in Chrome, `chrome://extensions` → **Developer mode** → **Load unpacked** → the `build/extension/chrome` folder; in Firefox, `about:debugging` → **This Firefox** → **Load Temporary Add-on** → `build/extension/firefox/manifest.json`.
+
+- **Usage.** As with the app: Space fixes a word, `Pause` or a double `Shift` converts the last word (right after an automatic fix it undoes the fix and remembers the word as an exception), `Shift+Pause` or **Fix the layout of the selection** in the right-click menu converts the selected text. The extension's popup: auto-switching, double Shift, “Don't fix on _site name_”, exceptions, “Privacy”, “[Support the project (lava.top)](https://app.lava.top/4179967925)”.
+- **The extension cannot switch the system layout**: browsers do not allow it. After a fix, switch it yourself (`Win+Space`, `Control+Space` on a Mac, your system's shortcut on Linux). Until you do, the extension keeps fixing the next words too, one-letter ones included.
+- **Where it works.** In ordinary input fields, text areas and editable areas of web pages. Not in password, e-mail and number fields, web terminals built on xterm.js, the address bar, the browser's own pages or extension stores. In editors that keep text their own way (Google Docs, for example) there is no automatic fix: the extension replaces a word only when it sees exactly that word before the caret.
+- **No clipboard**: the extension reads the selected text straight from the field. Settings and exceptions stay in this browser on this computer. There is no network code. Details: [PRIVACY.md](PRIVACY.md#browser-extension).
+- **Together with the app.** On a computer with the FastRevers app you do not need the extension. If both are installed, a word fixed by the app is left alone by the extension.
+
+## Notes
+
+- There is no dictionary: each word is judged by Russian and English spelling rules and lists of common words, so misses and false positives are possible.
+- Auto-switching is off in terminals. Exclude other apps with an `@app_name` line in the exceptions file.
+- macOS hides keystrokes in password fields from FastRevers. On Windows FastRevers skips classic password boxes; it cannot detect password fields in browsers, but a word is only fixed after Space, and passwords rarely contain spaces.
+- Keystrokes are kept in memory only, for the current word. On disk FastRevers writes only its own data: settings (`FastRevers.ini` on Windows, the app's preferences on a Mac), the exceptions file `exceptions.txt`, where words whose fix you undid are added as plain text, and the start-at-login entry if you turn it on. It sends nothing over the network: there is no network code, and a browser opens only from “Privacy…” and “[Support the project (lava.top)…](https://app.lava.top/4179967925)”. To convert selected text FastRevers copies it via the clipboard, like Ctrl+C, and then restores the previous contents. If Windows clipboard history (Win+V) or its sync is on, the copied fragment may be saved there (on a Mac, in clipboard managers); the converted text is marked so that it is not. Details: [PRIVACY.md](PRIVACY.md#privacy-policy).
+
+## Uninstall
+
+**Windows**
+
+1. Untick **Start with Windows** in the icon's menu and choose **Exit**.
+2. Delete the folder with `FastRevers.exe`; `FastRevers.ini` and `exceptions.txt` are there too.
+3. If there is a `%APPDATA%\FastRevers` folder, delete it as well.
+4. If you already deleted the app with autostart on, remove it in **Settings → Apps → Startup** or with the commands below. A “not found” message means the entry is already gone.
+
+```
+reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v FastRevers /f
+reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" /v FastRevers /f
+```
+
+**macOS**
+
+1. Untick **Open at login** in the FastRevers menu and choose **Quit FastRevers**.
+2. Move FastRevers.app to the Trash.
+3. Delete `~/Library/Application Support/FastRevers` and, if it is still there, `~/Library/LaunchAgents/io.github.u-said.ls.plist`.
+4. Delete the settings with `defaults delete io.github.u-said.ls` in Terminal.
+5. Remove FastRevers from **Privacy & Security → Accessibility** with “−”, or run `tccutil reset Accessibility io.github.u-said.ls`.
+
+## Support the project
+
+FastRevers is free, ad-free and open source. If it is useful to you, you can say thanks with a donation:
+**[https://app.lava.top/4179967925](https://app.lava.top/4179967925)** → the «Отправить донат» (Send a donation) button. The menu item “[Support the project (lava.top)…](https://app.lava.top/4179967925)” opens the same page.
+
+- You choose the amount, currency and payment method on the [lava.top page](https://app.lava.top/4179967925); what is available depends on your country and bank.
+- The payment is accepted by the lava.top platform (LAVALANE LTD, Cyprus) under its terms: [https://lava.top/docs/terms](https://lava.top/docs/terms) (the English version prevails).
+- The donation is voluntary, unlocks nothing in the app and is non-refundable.
+
+## Building
+
+- **Windows** (Visual Studio 2022 with C++): `cmake -S . -B build -A x64` (or `-A ARM64`), then `cmake --build build --config Release`.
+- **macOS** (Xcode Command Line Tools): `bash macos/build.sh`.
+- **Browser extension** (Node.js 22+, no packages): `node tools/extension/build.mjs` builds `build/extension/` and the zip packages for the stores. Checks: `node tools/extension/test-core.mjs build\Release\coretest.exe` (the JavaScript port must decide like the C core) and `node tools/extension/e2e.mjs` (typing in real Chrome and Firefox with throw-away profiles).
+- The detector is shared by both apps: `core/ls_core.c`; the browser extension carries a line-by-line JavaScript port of it (`extension/core.js`) and takes the word lists from `ls_core.c` at build time. The old script versions are in `legacy/`.
+
+## Code signing policy
+
+How releases are built, who commits and reviews changes and who approves signing: [CODE_SIGNING.md](CODE_SIGNING.md).
+
+## Trademarks
+
+Punto Switcher is a product of Yandex, Caramba Switcher belongs to its respective owner; all names are the property of their owners. FastRevers is not affiliated with them.
+
+## License
+
+[MIT](LICENSE). Copyright (c) 2026 U-Said.
+
+The “Tablo FR” icon (`art/`) was made for this project with the help of ChatGPT; the small 16–40 px sizes are drawn by `tools/draw_small_icons.ps1`. The letter font `art/tablo/source/FastRevers-Display-Bold.ttf` is derived from Noto Sans Bold and stays under the [SIL Open Font License 1.1](art/tablo/source/FONT-LICENSE.txt). / Значок «табло FR» (`art/`) сделан для проекта с помощью ChatGPT, мелкие размеры 16–40 px нарисованы `tools/draw_small_icons.ps1`. Шрифт букв — производный от Noto Sans Bold, под лицензией SIL OFL 1.1.
+
+---
+
+## Русский
+
+[English](#english) · Сайт: [fastrevers.com](https://fastrevers.com)
 
 **FastRevers™** — лёгкий переключатель раскладки RU/EN для Windows и macOS, альтернатива Punto Switcher. Одна маленькая программа без установки: скачали, распаковали, запустили.
 
@@ -147,137 +285,3 @@ FastRevers бесплатный, без рекламы и с открытым к
 ## Названия
 
 Punto Switcher — продукт компании «Яндекс», Caramba Switcher — продукт своего правообладателя; названия принадлежат их владельцам. FastRevers с ними не связан.
-
----
-
-## English
-
-**FastRevers™** is a lightweight RU/EN keyboard layout switcher for Windows and macOS, a Punto Switcher alternative. One small app, no installer: download, unzip, run.
-
-> **LiteSwitcher is now FastRevers.** Since version 2.2 the app is called FastRevers (it was LS up to 2.1 and LiteSwitcher in 2.1), and this repository moved here from github.com/U-Said/LiteSwitcher; old links lead here. FastRevers takes over the settings, exceptions and autostart of the earlier version by itself.
-> **Beware:** LiteSwitcher.exe files in other GitHub repositories have nothing to do with this app, and VirusTotal detects them as a trojan. Do not download or run them.
-
-![FastRevers: fix examples and the menu](docs/demo-en.png)
-
-Typed `ghbdtn` when you meant «привет»? FastRevers notices it when you press Space, retypes the word and switches the layout. If it misses one, fix it yourself with a double `Shift`. No dictionaries, and nothing is sent anywhere.
-
-**Like FastRevers? [Support the project with a donation](https://app.lava.top/4179967925)** ([details](#support-the-project))
-
-## Download
-
-| System | File |
-|---|---|
-| **Windows 10/11** on Intel or AMD (x64) | [FastRevers-Windows.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows.zip) |
-| **Windows 11 on ARM**: Snapdragon (Surface Pro 11/12 etc.) | [FastRevers-Windows-arm64.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows-arm64.zip) |
-| **macOS 11+**, Apple Silicon and Intel | [FastRevers-macOS.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-macOS.zip) |
-
-Nothing else to install: no AutoHotkey, no Hammerspoon, no libraries.
-
-**Official builds are published only on this repository's [Releases](https://github.com/U-Said/FastRevers/releases) page.** Do not download FastRevers from other sites or other repositories. The SHA-256 checksums of every release are in `SHA256SUMS.txt` next to the archives. To check an archive on Windows: `Get-FileHash FastRevers-Windows.zip` in PowerShell; on a Mac: `shasum -a 256 FastRevers-macOS.zip`.
-
-[Privacy](PRIVACY.md#privacy-policy) · [Code signing policy](CODE_SIGNING.md) · [Security](SECURITY.md#security-policy) · [Uninstall](#uninstall)
-
-## At a glance
-
-![FastRevers at a glance: getting started, keys, good to know](docs/billboard-en.png)
-
-## Windows (English)
-
-1. Unzip the archive for your CPU into a folder that is not synced to the cloud, for example `%LOCALAPPDATA%\Programs\FastRevers` (paste this path into the File Explorer address bar), and run `FastRevers.exe`. If Windows says “Windows protected your PC”, click **More info → Run anyway**: the app is not signed with a paid certificate.
-2. The FastRevers icon appears next to the clock. To start it automatically, tick **Start with Windows** in its menu.
-3. Settings (`FastRevers.ini`) and exceptions (`exceptions.txt`) are kept next to `FastRevers.exe`, or in `%APPDATA%\FastRevers` if that folder is read-only. No admin rights needed.
-
-**Usage.** Space fixes a word typed in the wrong layout. `Pause` or a double `Shift` converts the last word (press again to undo). `Shift+Pause`, or a double `Shift` with no fresh word, converts the selected text; the clipboard is restored afterwards. Undoing a wrong auto-fix adds the word to `exceptions.txt`. The tray menu: auto-switching, double Shift, start with Windows, exceptions, “Privacy…”, “[Support the project (lava.top)…](https://app.lava.top/4179967925)”, exit.
-
-**Coming from LiteSwitcher or LS?** Put `FastRevers.exe` into the folder with `LiteSwitcher.exe` (or `LS.exe`) and run it. FastRevers closes the old version, takes over its settings, exceptions and autostart if it was on (if it was turned off in Settings, it stays off), and tells you so. You can delete the old file afterwards.
-
-**Coming from the AutoHotkey version?** Put `FastRevers.exe` into the folder with `LS.ahk`: your exceptions are kept. FastRevers does not touch the old script or its autostart itself: if LS.ahk is still running or still in Startup, it tells you how to close and remove it. Turn on FastRevers's own autostart in its menu.
-
-## macOS (English)
-
-> The macOS version is built and passes automated checks on a Mac (layouts, word detection), but has not been tried by hand on a real Mac yet. If something misbehaves, please open an [issue](https://github.com/U-Said/FastRevers/issues).
-
-1. Unzip `FastRevers-macOS.zip` and drag **FastRevers.app** to **Applications**.
-2. Open FastRevers. It is not notarized, so macOS blocks the first launch: open **System Settings → Privacy & Security** and click **Open Anyway** at the bottom (on macOS 14 and older: right-click FastRevers.app → **Open**).
-3. Allow FastRevers in **Privacy & Security → Accessibility**. A few seconds later its icon in the menu bar turns solid and FastRevers is working.
-4. You need two input sources: an English one (**ABC** or **U.S.**) and **Russian** or **Russian – PC**.
-5. To start FastRevers automatically, tick **Open at login** in its menu.
-
-After an update macOS may stop trusting FastRevers: remove it from **Accessibility** with “−” and enable it again.
-
-**Coming from LiteSwitcher or LS?** Drag FastRevers.app to Applications and open it: it closes the old version and takes over its settings, exceptions and login item if it was on. Then move LiteSwitcher.app (or LS.app) to the Trash, remove it from **Accessibility** with “−” and enable FastRevers there.
-
-**Usage.** Space or Return fixes a word typed in the wrong layout. A double `Shift` converts the last word (press again to undo), or the selected text when there is no fresh word. Undoing a wrong auto-fix adds the word to `~/Library/Application Support/FastRevers/exceptions.txt`.
-
-**Coming from the Hammerspoon version?** Remove `require("LS")` from `~/.hammerspoon/init.lua` and choose **Reload Config**. Learned exceptions are moved over automatically.
-
-## Browser extension
-
-The same FastRevers inside the browser: for Chrome, Edge, Opera, Yandex Browser, Brave and Firefox. Useful where the app cannot be installed: on Linux, a Chromebook or a work computer. It judges words exactly like the app: every build checks that its decisions match the app's detector.
-
-> The extension is being prepared for the browser stores. Until then you can build it from source (`node tools/extension/build.mjs`) and load it by hand: in Chrome, `chrome://extensions` → **Developer mode** → **Load unpacked** → the `build/extension/chrome` folder; in Firefox, `about:debugging` → **This Firefox** → **Load Temporary Add-on** → `build/extension/firefox/manifest.json`.
-
-- **Usage.** As with the app: Space fixes a word, `Pause` or a double `Shift` converts the last word (right after an automatic fix it undoes the fix and remembers the word as an exception), `Shift+Pause` or **Fix the layout of the selection** in the right-click menu converts the selected text. The extension's popup: auto-switching, double Shift, “Don't fix on _site name_”, exceptions, “Privacy”, “[Support the project (lava.top)](https://app.lava.top/4179967925)”.
-- **The extension cannot switch the system layout**: browsers do not allow it. After a fix, switch it yourself (`Win+Space`, `Control+Space` on a Mac, your system's shortcut on Linux). Until you do, the extension keeps fixing the next words too, one-letter ones included.
-- **Where it works.** In ordinary input fields, text areas and editable areas of web pages. Not in password, e-mail and number fields, web terminals built on xterm.js, the address bar, the browser's own pages or extension stores. In editors that keep text their own way (Google Docs, for example) there is no automatic fix: the extension replaces a word only when it sees exactly that word before the caret.
-- **No clipboard**: the extension reads the selected text straight from the field. Settings and exceptions stay in this browser on this computer. There is no network code. Details: [PRIVACY.md](PRIVACY.md#browser-extension).
-- **Together with the app.** On a computer with the FastRevers app you do not need the extension. If both are installed, a word fixed by the app is left alone by the extension.
-
-## Notes
-
-- There is no dictionary: each word is judged by Russian and English spelling rules and lists of common words, so misses and false positives are possible.
-- Auto-switching is off in terminals. Exclude other apps with an `@app_name` line in the exceptions file.
-- macOS hides keystrokes in password fields from FastRevers. On Windows FastRevers skips classic password boxes; it cannot detect password fields in browsers, but a word is only fixed after Space, and passwords rarely contain spaces.
-- Keystrokes are kept in memory only, for the current word. On disk FastRevers writes only its own data: settings (`FastRevers.ini` on Windows, the app's preferences on a Mac), the exceptions file `exceptions.txt`, where words whose fix you undid are added as plain text, and the start-at-login entry if you turn it on. It sends nothing over the network: there is no network code, and a browser opens only from “Privacy…” and “[Support the project (lava.top)…](https://app.lava.top/4179967925)”. To convert selected text FastRevers copies it via the clipboard, like Ctrl+C, and then restores the previous contents. If Windows clipboard history (Win+V) or its sync is on, the copied fragment may be saved there (on a Mac, in clipboard managers); the converted text is marked so that it is not. Details: [PRIVACY.md](PRIVACY.md#privacy-policy).
-
-## Uninstall
-
-**Windows**
-
-1. Untick **Start with Windows** in the icon's menu and choose **Exit**.
-2. Delete the folder with `FastRevers.exe`; `FastRevers.ini` and `exceptions.txt` are there too.
-3. If there is a `%APPDATA%\FastRevers` folder, delete it as well.
-4. If you already deleted the app with autostart on, remove it in **Settings → Apps → Startup** or with the commands below. A “not found” message means the entry is already gone.
-
-```
-reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v FastRevers /f
-reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" /v FastRevers /f
-```
-
-**macOS**
-
-1. Untick **Open at login** in the FastRevers menu and choose **Quit FastRevers**.
-2. Move FastRevers.app to the Trash.
-3. Delete `~/Library/Application Support/FastRevers` and, if it is still there, `~/Library/LaunchAgents/io.github.u-said.ls.plist`.
-4. Delete the settings with `defaults delete io.github.u-said.ls` in Terminal.
-5. Remove FastRevers from **Privacy & Security → Accessibility** with “−”, or run `tccutil reset Accessibility io.github.u-said.ls`.
-
-## Support the project
-
-FastRevers is free, ad-free and open source. If it is useful to you, you can say thanks with a donation:
-**[https://app.lava.top/4179967925](https://app.lava.top/4179967925)** → the «Отправить донат» (Send a donation) button. The menu item “[Support the project (lava.top)…](https://app.lava.top/4179967925)” opens the same page.
-
-- You choose the amount, currency and payment method on the [lava.top page](https://app.lava.top/4179967925); what is available depends on your country and bank.
-- The payment is accepted by the lava.top platform (LAVALANE LTD, Cyprus) under its terms: [https://lava.top/docs/terms](https://lava.top/docs/terms) (the English version prevails).
-- The donation is voluntary, unlocks nothing in the app and is non-refundable.
-
-## Building
-
-- **Windows** (Visual Studio 2022 with C++): `cmake -S . -B build -A x64` (or `-A ARM64`), then `cmake --build build --config Release`.
-- **macOS** (Xcode Command Line Tools): `bash macos/build.sh`.
-- **Browser extension** (Node.js 22+, no packages): `node tools/extension/build.mjs` builds `build/extension/` and the zip packages for the stores. Checks: `node tools/extension/test-core.mjs build\Release\coretest.exe` (the JavaScript port must decide like the C core) and `node tools/extension/e2e.mjs` (typing in real Chrome and Firefox with throw-away profiles).
-- The detector is shared by both apps: `core/ls_core.c`; the browser extension carries a line-by-line JavaScript port of it (`extension/core.js`) and takes the word lists from `ls_core.c` at build time. The old script versions are in `legacy/`.
-
-## Code signing policy
-
-How releases are built, who commits and reviews changes and who approves signing: [CODE_SIGNING.md](CODE_SIGNING.md).
-
-## Trademarks
-
-Punto Switcher is a product of Yandex, Caramba Switcher belongs to its respective owner; all names are the property of their owners. FastRevers is not affiliated with them.
-
-## License
-
-[MIT](LICENSE). Copyright (c) 2026 U-Said.
-
-The “Tablo FR” icon (`art/`) was made for this project with the help of ChatGPT; the small 16–40 px sizes are drawn by `tools/draw_small_icons.ps1`. The letter font `art/tablo/source/FastRevers-Display-Bold.ttf` is derived from Noto Sans Bold and stays under the [SIL Open Font License 1.1](art/tablo/source/FONT-LICENSE.txt). / Значок «табло FR» (`art/`) сделан для проекта с помощью ChatGPT, мелкие размеры 16–40 px нарисованы `tools/draw_small_icons.ps1`. Шрифт букв — производный от Noto Sans Bold, под лицензией SIL OFL 1.1.
