@@ -200,11 +200,18 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           pattern: FastRevers-*.zip
           merge-multiple: true
+      # Build provenance (free for public repositories): anyone can check that a release archive was built here
+      # by this workflow from this tag: gh attestation verify FastRevers-Windows.zip -R U-Said/FastRevers
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: FastRevers-*.zip
       # The release is made as a DRAFT: the owner's order is "first the website, then GitHub". After the
       # draft is ready, fastrevers.com gets the new version and sizes, and only then the draft is published:
       #   gh release edit <tag> --draft=false --latest
