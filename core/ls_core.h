@@ -13,7 +13,7 @@ extern "C" {
 
 typedef uint16_t ls_char;
 
-#define LS_VERSION "2.2.2"
+#define LS_VERSION "2.3.0"
 #define LS_DONATE_URL "https://app.lava.top/4179967925"
 #define LS_PRIVACY_URL "https://github.com/U-Said/FastRevers/blob/main/PRIVACY.md"
 
@@ -21,6 +21,11 @@ typedef uint16_t ls_char;
  * cur_is_en: which of the two is active. Returns 1 when the word should be retyped
  * in the other layout. */
 int ls_should_switch(const ls_char *en, int en_len, const ls_char *ru, int ru_len, int cur_is_en);
+
+/* The same for another language paired with English: xx is what the keys give in that language's layout.
+ * LS_LANG_RU gives exactly ls_should_switch. */
+enum { LS_LANG_RU = 0, LS_LANG_UK = 1 };
+int ls_should_switch_lang(const ls_char *en, int en_len, const ls_char *xx, int xx_len, int cur_is_en, int lang);
 
 /* Exceptions: words that are never auto-fixed, and apps where auto-switching is off. */
 void ls_exc_reset(void);                              /* clears words and apps */
@@ -35,7 +40,8 @@ ls_char ls_lower(ls_char c);
 void ls_lower_str(ls_char *s, int n);
 int  ls_is_lat(ls_char c);                            /* a-z */
 int  ls_is_cyr(ls_char c);                            /* а-я, ё */
-int  ls_latin_wins(const ls_char *s, int n);          /* latin letters >= cyrillic ones */
+int  ls_is_uk(ls_char c);                             /* Ukrainian letters, lowercase */
+int  ls_latin_wins(const ls_char *s, int n);          /* latin letters >= cyrillic ones (any Cyrillic letter) */
 /* Replaces every character found in from[] with the one at the same index in to[]. */
 void ls_map_text(ls_char *s, int n, const ls_char *from, const ls_char *to, int map_len);
 int  ls_from_utf8(const char *s, size_t len, ls_char *out, int cap);

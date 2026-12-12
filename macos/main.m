@@ -15,7 +15,8 @@ static const CGKeyCode kSpaceMark = 0xFFFF;    // a Space inside the word buffer
 static const CGEventFlags kDeviceLShift = 0x02, kDeviceRShift = 0x04;
 static const CGEventFlags kChordMask = kCGEventFlagMaskCommand | kCGEventFlagMaskControl | kCGEventFlagMaskAlternate;
 enum { kMaxKeys = 100 };
-enum { LangOther = 0, LangEn = 1, LangRu = 2 };
+enum { LangOther = 0, LangEn = 1, LangRu = 2, LangUk = 3 };  // Russian and Ukrainian are paired with English
+static BOOL IsOther(int lang) { return lang == LangRu || lang == LangUk; }
 
 static const char *const kTerminals[] = {
     "terminal", "iterm2", "alacritty", "kitty", "wezterm", "wezterm-gui", "warp", "hyper", "ghostty", "tabby",
@@ -52,12 +53,12 @@ static BOOL Utf16(NSString *s, unichar *out, int *n)
     return YES;
 }
 
-static int ShouldSwitch(NSString *en, NSString *ru, BOOL curIsEn)
+static int ShouldSwitch(NSString *en, NSString *ru, BOOL curIsEn, int lang)
 {
     unichar a[128], b[128];
     int na, nb;
     if (!Utf16(en, a, &na) || !Utf16(ru, b, &nb)) return 0;
-    return ls_should_switch(a, na, b, nb, curIsEn);
+    return ls_should_switch_lang(a, na, b, nb, curIsEn, lang == LangUk ? LS_LANG_UK : LS_LANG_RU);
 }
 
 static BOOL NameExcluded(NSString *s)
@@ -84,6 +85,7 @@ static int SourceLang(id s)
     NSString *sid = SourceID(s);
     if (!sid) return LangOther;
     if ([sid containsString:@"Russian"]) return LangRu;
+    if ([sid containsString:@"Ukrainian"]) return LangUk;
     if ([sid hasSuffix:@".US"] || [sid containsString:@".ABC"] || [sid containsString:@"USExtended"] ||
         [sid containsString:@"USInternational"] || [sid containsString:@"British"] ||
         [sid containsString:@"Australian"] || [sid hasSuffix:@"Canadian"] || [sid hasSuffix:@"Irish"] ||
@@ -93,6 +95,7 @@ static int SourceLang(id s)
                                                                     kTISPropertyInputSourceLanguages);
     NSString *first = langs.firstObject;
     if ([first hasPrefix:@"ru"]) return LangRu;
+    if ([first hasPrefix:@"uk"]) return LangUk;
     if ([first hasPrefix:@"en"]) return LangEn;
     return LangOther;
 }
@@ -111,21 +114,30 @@ static NSArray *Sources(void)
 
 static id CurrentSource(void) { return CFBridgingRelease(TISCopyCurrentKeyboardInputSource()); }
 
-// The English and Russian layouts; the active one is preferred when there are several of a language.
+static NSString *g_lastOther;  // ID of the Russian or Ukrainian layout used last: it is the pair for English
+
+// The English layout and the other one of the pair (Russian or Ukrainian). The active layout is preferred; with
+// English active, the other one is the one used last, else the first in the list.
 static void FindLayouts(id cur, id __strong *en, id __strong *ru)
 {
     *en = nil;
     *ru = nil;
+    id last = nil;
     for (id s in Sources()) {
         if (!HasLayout(s)) continue;
         int lang = SourceLang(s);
         if (lang == LangEn && !*en) *en = s;
-        if (lang == LangRu && !*ru) *ru = s;
+        if (IsOther(lang) && !*ru) *ru = s;
+        if (IsOther(lang) && g_lastOther && [SourceID(s) isEqualToString:g_lastOther]) last = s;
     }
+    if (last) *ru = last;
     if (HasLayout(cur)) {
         int lang = SourceLang(cur);
         if (lang == LangEn) *en = cur;
-        if (lang == LangRu) *ru = cur;
+        if (IsOther(lang)) {
+            *ru = cur;
+            g_lastOther = SourceID(cur);
+        }
     }
 }
 
@@ -399,7 +411,8 @@ static BOOL TryAuto(CGKeyCode tail, CGEventFlags flags)
     BOOL curIsEn = lang == LangEn;
     id from = curIsEn ? en : ru, alt = curIsEn ? ru : en;
     NSString *curText = Render(g_buf, g_len, from), *altText = Render(g_buf, g_len, alt);
-    if (!curText || !altText || !ShouldSwitch(curIsEn ? curText : altText, curIsEn ? altText : curText, curIsEn))
+    if (!curText || !altText ||
+        !ShouldSwitch(curIsEn ? curText : altText, curIsEn ? altText : curText, curIsEn, SourceLang(ru)))
         return NO;
     PostDeletes(curText.length);
     PostText(altText);
@@ -711,8 +724,9 @@ static void AdoptOldLogin(void)
     FindLayouts(CurrentSource(), &en, &ru);
     if (!en || !ru)
         ShowAlert(L(@"FastRevers: нужны две раскладки", @"FastRevers needs two input sources"),
-                  L(@"Добавьте в «Системные настройки → Клавиатура → Источники ввода» раскладки ABC (или США) и «Русская».",
-                    @"Add ABC (or U.S.) and Russian in System Settings → Keyboard → Input Sources."));
+                  L(@"Добавьте в «Системные настройки → Клавиатура → Источники ввода» раскладку ABC (или США) и "
+                    @"«Русская» или «Украинская — ПК».",
+                    @"Add ABC (or U.S.) and Russian or Ukrainian (PC) in System Settings → Keyboard → Input Sources."));
     if (!Trusted(NO) && ![ud boolForKey:@"accessExplained"]) {  // once, before macOS asks for the access
         ShowAlert(L(@"Зачем FastRevers «Универсальный доступ»", @"Why FastRevers needs Accessibility access"),
                   L(@"Доступ нужен, чтобы видеть нажатия текущего слова и перепечатывать его. Нажатия не сохраняются "
@@ -899,28 +913,38 @@ static int SelfTest(void)
         printf("FAIL no U.S./ABC layout\n");
         return fails + 1;
     }
-    for (NSString *rid in @[ @"com.apple.keylayout.RussianWin", @"com.apple.keylayout.Russian" ]) {
+    for (NSString *rid in @[ @"com.apple.keylayout.RussianWin", @"com.apple.keylayout.Russian",
+                             @"com.apple.keylayout.Ukrainian-PC" ]) {
         id ru = InstalledSource(rid);
-        if (!ru || SourceLang(ru) != LangRu) {
+        BOOL uk = [rid containsString:@"Ukrainian"];
+        if (!ru || SourceLang(ru) != (uk ? LangUk : LangRu)) {
             printf("FAIL %s: not found\n", rid.UTF8String);
             fails++;
             continue;
         }
-        BOOL pc = [rid hasSuffix:@"Win"];
+        BOOL pc = [rid hasSuffix:@"Win"] || [rid hasSuffix:@"-PC"];
         struct {
             __unsafe_unretained NSString *typed;
             BOOL inEn;
             __unsafe_unretained NSString *expect;
             int fix;   // expected auto-fix decision, -1 = not checked
             BOOL pcOnly;
-        } cases[] = {
+        } ruCases[] = {
             {@"ghbdtn", YES, @"привет", 1, NO},     {@"cgfcb,j", YES, @"спасибо", 1, NO},
             {@"[jhjij", YES, @"хорошо", 1, NO},     {@"hello", YES, @"руддщ", 0, NO},
             {@"руддщ", NO, @"hello", 1, NO},        {@"привет", NO, @"ghbdtn", 0, NO},
             {@"Ghbdtn? vbh!", YES, @"Привет, мир!", -1, YES},
             {@"Руддщб цщкдв", NO, @"Hello, world", -1, YES},
+        }, ukCases[] = {
+            {@"ghbdsn", YES, @"привіт", 1, NO},     {@"lzre.", YES, @"дякую", 1, NO},
+            {@"rhf]yf", YES, @"країна", 1, NO},     {@"hello", YES, @"руддщ", 0, NO},
+            {@"руддщ", NO, @"hello", 1, NO},        {@"сьогодні", NO, @"cmjujlys", 0, NO},
+            {@"їжак", NO, @"];fr", 0, NO},
+            {@"Ghbdsn? cdsn!", YES, @"Привіт, світ!", -1, YES},
         };
-        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        __typeof__(&ruCases[0]) cases = uk ? ukCases : ruCases;
+        size_t count = uk ? sizeof ukCases / sizeof ukCases[0] : sizeof ruCases / sizeof ruCases[0];
+        for (size_t i = 0; i < count; i++) {
             if (cases[i].pcOnly && !pc) continue;
             LSKey keys[kMaxKeys];
             id src = cases[i].inEn ? us : ru, other = cases[i].inEn ? ru : us;
@@ -931,11 +955,13 @@ static int SelfTest(void)
                       [mapped isEqualToString:cases[i].expect];
             int fix = -1;
             if (cases[i].fix >= 0) {
-                fix = ShouldSwitch(cases[i].inEn ? same : conv, cases[i].inEn ? conv : same, cases[i].inEn);
+                fix = ShouldSwitch(cases[i].inEn ? same : conv, cases[i].inEn ? conv : same, cases[i].inEn,
+                                   SourceLang(ru));
                 ok = ok && fix == cases[i].fix;
             }
             if (!ok) fails++;
-            printf("%s %-9s %s -> keys %s, text %s%s\n", ok ? "ok  " : "FAIL", pc ? "PC" : "Mac", cases[i].typed.UTF8String,
+            printf("%s %-9s %s -> keys %s, text %s%s\n", ok ? "ok  " : "FAIL", uk ? "UK-PC" : pc ? "PC" : "Mac",
+                   cases[i].typed.UTF8String,
                    conv.UTF8String, mapped.UTF8String, fix < 0 ? "" : fix ? ", switch" : ", keep");
         }
     }

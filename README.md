@@ -6,7 +6,7 @@
 
 <a id="english"></a>
 
-**FastRevers™** is a lightweight RU/EN keyboard layout switcher for Windows and macOS, a Punto Switcher alternative. One small app, no installer: download, unzip, run.
+**FastRevers™** is a lightweight keyboard layout switcher for Windows and macOS, a Punto Switcher alternative. It pairs English with Russian or Ukrainian (EN/RU, EN/UK). One small app, no installer: download, unzip, run.
 
 > **LiteSwitcher is now FastRevers.** Since version 2.2 the app is called FastRevers (it was LS up to 2.1 and LiteSwitcher in 2.1), and this repository moved here from github.com/U-Said/LiteSwitcher; old links lead here. FastRevers takes over the settings, exceptions and autostart of the earlier version by itself.
 > **Beware:** LiteSwitcher.exe files in other GitHub repositories have nothing to do with this app, and VirusTotal detects them as a trojan. Do not download or run them.
@@ -54,7 +54,7 @@ Nothing else to install: no AutoHotkey, no Hammerspoon, no libraries.
 1. Unzip `FastRevers-macOS.zip` and drag **FastRevers.app** to **Applications**.
 2. Open FastRevers. It is not notarized, so macOS blocks the first launch: open **System Settings → Privacy & Security** and click **Open Anyway** at the bottom (on macOS 14 and older: right-click FastRevers.app → **Open**).
 3. Allow FastRevers in **Privacy & Security → Accessibility**. A few seconds later its icon in the menu bar turns solid and FastRevers is working.
-4. You need two input sources: an English one (**ABC** or **U.S.**) and **Russian** or **Russian – PC**.
+4. You need two input sources: an English one (**ABC** or **U.S.**) and **Russian**, **Russian – PC** or **Ukrainian – PC**.
 5. To start FastRevers automatically, tick **Open at login** in its menu.
 
 After an update macOS may stop trusting FastRevers: remove it from **Accessibility** with “−” and enable it again.
@@ -79,7 +79,8 @@ The same FastRevers inside the browser: for Chrome, Edge, Opera, Yandex Browser,
 
 ## Notes
 
-- There is no dictionary: each word is judged by Russian and English spelling rules and lists of common words, so misses and false positives are possible.
+- Languages: English with Russian or with Ukrainian. With both Russian and Ukrainian layouts installed, English is paired with the one you used last.
+- There is no dictionary: each word is judged by the spelling rules of English and of Russian or Ukrainian and by lists of common words, so misses and false positives are possible.
 - Auto-switching is off in terminals. Exclude other apps with an `@app_name` line in the exceptions file.
 - macOS hides keystrokes in password fields from FastRevers. On Windows FastRevers skips classic password boxes; it cannot detect password fields in browsers, but a word is only fixed after Space, and passwords rarely contain spaces.
 - Keystrokes are kept in memory only, for the current word. On disk FastRevers writes only its own data: settings (`FastRevers.ini` on Windows, the app's preferences on a Mac), the exceptions file `exceptions.txt`, where words whose fix you undid are added as plain text, and the start-at-login entry if you turn it on. It sends nothing over the network: there is no network code, and a browser opens only from “Privacy…” and “[Support the project (lava.top)…](https://app.lava.top/4179967925)”. To convert selected text FastRevers copies it via the clipboard, like Ctrl+C, and then restores the previous contents. If Windows clipboard history (Win+V) or its sync is on, the copied fragment may be saved there (on a Mac, in clipboard managers); the converted text is marked so that it is not. Details: [PRIVACY.md](PRIVACY.md#privacy-policy).
@@ -142,7 +143,7 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 
 [English](#english) · Сайт: [fastrevers.com](https://fastrevers.com)
 
-**FastRevers™** — лёгкий переключатель раскладки RU/EN для Windows и macOS, альтернатива Punto Switcher. Одна маленькая программа без установки: скачали, распаковали, запустили.
+**FastRevers™** — лёгкий переключатель раскладки для Windows и macOS, альтернатива Punto Switcher. Работает с парами «английская — русская» и «английская — украинская». Одна маленькая программа без установки: скачали, распаковали, запустили.
 
 > **LiteSwitcher теперь FastRevers.** С версии 2.2 программа называется FastRevers (до 2.1 — LS, в 2.1 — LiteSwitcher), а репозиторий переехал сюда с адреса github.com/U-Said/LiteSwitcher; старые ссылки ведут сюда же. Настройки, исключения и автозапуск прежней версии FastRevers переносит сам.
 > **Осторожно:** файлы LiteSwitcher.exe из других репозиториев GitHub к этой программе отношения не имеют, VirusTotal определяет их как троян. Не скачивайте и не запускайте их.
@@ -204,7 +205,7 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 1. Скачайте `FastRevers-macOS.zip`, распакуйте и перетащите **FastRevers.app** в папку **Программы**.
 2. Откройте FastRevers. Приложение не заверено Apple, поэтому при первом запуске macOS его остановит. Откройте **Системные настройки → Конфиденциальность и безопасность** и внизу нажмите **Всё равно открыть**. В macOS 14 и старше можно проще: правый щелчок по FastRevers.app → **Открыть**.
 3. Разрешите FastRevers управлять компьютером: **Конфиденциальность и безопасность → Универсальный доступ** → включите FastRevers. Через пару секунд значок в строке меню станет ярким — можно печатать.
-4. Проверьте, что в системе есть две раскладки: английская (**ABC** или **США**) и **Русская** или **Русская — ПК**.
+4. Проверьте, что в системе есть две раскладки: английская (**ABC** или **США**) и **Русская**, **Русская — ПК** или **Украинская — ПК**.
 5. Чтобы FastRevers запускался сам, включите в его меню **Запускать при входе в систему**.
 
 После обновления macOS может перестать считать FastRevers доверенным. Тогда удалите его из **Универсального доступа** кнопкой «−» и включите снова.
@@ -235,7 +236,8 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 
 ## Особенности
 
-- Словаря нет: слово оценивается по правилам русского и английского и по спискам частых слов, поэтому возможны пропуски и ложные срабатывания.
+- Языки: английский с русским или с украинским. Если в системе есть и русская, и украинская раскладка, парой к английской будет та, которой пользовались последней.
+- Словаря нет: слово оценивается по правилам английского и русского или украинского языка и по спискам частых слов, поэтому возможны пропуски и ложные срабатывания.
 - В терминалах автопереключение выключено. Другие программы можно исключить строкой `@имя_программы` в файле исключений.
 - В полях паролей macOS сама скрывает нажатия от FastRevers. В Windows FastRevers не трогает классические поля паролей; поле пароля в браузере он не распознаёт, но слово исправляется только после пробела, а в паролях пробелов обычно нет.
 - Нажатия хранятся только в памяти и только для текущего слова. На диск FastRevers записывает только своё: настройки (в Windows — `FastRevers.ini`, на Mac — настройки программы в системе), файл исключений `exceptions.txt`, куда обычным текстом попадают слова, для которых вы отменили исправление, и запись автозапуска, если он включён. В сеть программа ничего не отправляет: сетевого кода в ней нет, браузер открывается только пунктами «Конфиденциальность…» и «[Поддержать проект (lava.top)…](https://app.lava.top/4179967925)». Чтобы исправить выделенный текст, FastRevers копирует его через буфер обмена, как Ctrl+C, а потом возвращает прежнее содержимое. Если в Windows включён журнал буфера обмена (Win+V) или его синхронизация, скопированный фрагмент может туда попасть (на Mac — в менеджеры буфера обмена). Исправленный текст FastRevers помечает, чтобы он туда не попадал. Подробно — в [PRIVACY.md](PRIVACY.md).

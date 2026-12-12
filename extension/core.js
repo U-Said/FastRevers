@@ -9,9 +9,11 @@
 
   // ------------------------------------------------------------------ characters
   const lowerCode = u =>
-    (u >= 0x41 && u <= 0x5A) || (u >= 0x410 && u <= 0x42F) ? u + 32 : u >= 0x400 && u <= 0x40F ? u + 80 : u;
+    (u >= 0x41 && u <= 0x5A) || (u >= 0x410 && u <= 0x42F) ? u + 32 : u >= 0x400 && u <= 0x40F ? u + 80 :
+    u === 0x490 ? 0x491 : u;
   const upperCode = u =>
-    (u >= 0x61 && u <= 0x7A) || (u >= 0x430 && u <= 0x44F) ? u - 32 : u >= 0x450 && u <= 0x45F ? u - 80 : u;
+    (u >= 0x61 && u <= 0x7A) || (u >= 0x430 && u <= 0x44F) ? u - 32 : u >= 0x450 && u <= 0x45F ? u - 80 :
+    u === 0x491 ? 0x490 : u;
   const isLatCode = u => u >= 0x61 && u <= 0x7A;
   const isCyrCode = u => (u >= 0x430 && u <= 0x44F) || u === 0x451;
 
@@ -26,7 +28,7 @@
     for (let i = 0; i < s.length; i++) {
       const c = s.charCodeAt(i);
       if ((c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A)) lat++;
-      else if ((c >= 0x410 && c <= 0x44F) || c === 0x401 || c === 0x451) cyr++;
+      else if ((c >= 0x400 && c <= 0x45F) || c === 0x490 || c === 0x491) cyr++;
     }
     return lat >= cyr;
   }

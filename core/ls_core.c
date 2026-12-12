@@ -61,6 +61,7 @@ ls_char ls_lower(ls_char c)
     if (c >= 'A' && c <= 'Z') return (ls_char)(c + 32);
     if (c >= 0x410 && c <= 0x42F) return (ls_char)(c + 32);
     if (c >= 0x400 && c <= 0x40F) return (ls_char)(c + 80);
+    if (c == 0x490) return 0x491; /* Ґ */
     return c;
 }
 
@@ -69,6 +70,7 @@ static ls_char ls_upper(ls_char c)
     if (c >= 'a' && c <= 'z') return (ls_char)(c - 32);
     if (c >= 0x430 && c <= 0x44F) return (ls_char)(c - 32);
     if (c >= 0x450 && c <= 0x45F) return (ls_char)(c - 80);
+    if (c == 0x491) return 0x490; /* ґ */
     return c;
 }
 
@@ -80,6 +82,14 @@ void ls_lower_str(ls_char *s, int n)
 
 int ls_is_lat(ls_char c) { return c >= 'a' && c <= 'z'; }
 int ls_is_cyr(ls_char c) { return (c >= 0x430 && c <= 0x44F) || c == 0x451; }
+/* а-я without ъ ы э, plus є і ї ґ */
+int ls_is_uk(ls_char c)
+{
+    return (c >= 0x430 && c <= 0x44F && c != 0x44A && c != 0x44B && c != 0x44D) || c == 0x454 || c == 0x456 ||
+           c == 0x457 || c == 0x491;
+}
+/* The Ukrainian apostrophe: ' (most layouts), ʼ (U+02BC), ’ (U+2019). */
+static int is_apos(ls_char c) { return c == 0x27 || c == 0x2BC || c == 0x2019; }
 
 int ls_latin_wins(const ls_char *s, int n)
 {
@@ -88,7 +98,7 @@ int ls_latin_wins(const ls_char *s, int n)
         ls_char c = s[i];
         if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))
             lat++;
-        else if ((c >= 0x410 && c <= 0x44F) || c == 0x401 || c == 0x451)
+        else if ((c >= 0x400 && c <= 0x45F) || c == 0x490 || c == 0x491)
             cyr++;
     }
     return lat >= cyr;
@@ -256,7 +266,20 @@ static const char BAD_EN[] =
     "vb vc vd vf vg vh vj vk vm vp vq vt vw vx vz zx xz qq wx wq wj hx hj hq kx kq kz kj pq pz cx cj cv cf cg cp cw "
     "bx bq dx dq fq fx fz fv gq gx mq mx mz mj lx lq tq tx sx zc zd zf zg zj zk zp zq zr zs zv zw xj xk xg";
 
-static wset g_common_en, g_common_ru, g_onsets, g_codas, g_bad_en;
+static const char COMMON_UK[] =
+    "і й та що це як але він вона воно ми ви вони я ти так ні не на в у з із зі до від для про по за під над між "
+    "через без після при цей ця ці той ті тут там де коли якщо щоб бо або чи ще вже теж також лише тільки дуже "
+    "можна треба потрібно буде буду будемо був була було були бути є мене мені тебе тобі його її їх їм нам вам нас "
+    "вас себе свій своя своє свої мій моя моє мої твій твоя твоє наш наша наше ваш ваша хто чому навіщо куди звідки "
+    "скільки який яка яке які такий така таке такі інший інша інше інші новий нова великий добре погано дякую будь "
+    "ласка привіт бувай гаразд давай може можу можеш хочу хочеш знаю знаєш думаю каже сказав сказала зробити "
+    "робити робота працювати питання відповідь більше менше багато мало навіть просто звичайно мабуть речі "
+    "наприклад отже взагалі саме сьогодні завтра вчора ранок вечір ніч день рік час життя людина люди слово місце "
+    "друг дім сам сама само один одна одне нічого ніколи завжди зараз тепер потім тоді тому ось все всі усе усі "
+    "весь вся добрий доброго дня вечора ранку вітаю зрозумів зрозуміла ясно точно звісно окей ок шо ну ага угу "
+    "україна україни києва київ гривня гривні";
+
+static wset g_common_en, g_common_ru, g_onsets, g_codas, g_bad_en, g_common_uk;
 static wset g_exc, g_apps;
 static int g_inited;
 
@@ -281,6 +304,32 @@ static const char *const SET_SRC[S_COUNT] = {
 };
 static ls_char g_sets[S_COUNT][16];
 
+/* Short Ukrainian letter sets. */
+enum { U_V, U_SOFT_OK, U_AFTER_APOS, U_AFTER_J, U_BEFORE_SHCH, U_AFTER_SHCH, U_AFTER_CH, U_AFTER_ZH, U_AFTER_SH,
+       U_AFTER_TS, U_AFTER_F, U_COUNT };
+static const char *const UK_SET_SRC[U_COUNT] = {
+    "аеиіоуюяєї",      /* U_V */
+    "дтзсцлнр",        /* U_SOFT_OK: the only letters ь may follow */
+    "яюєї",            /* U_AFTER_APOS: the only letters after the apostrophe */
+    "йїєьіия",         /* U_AFTER_J: what may not follow й */
+    "гґджзклпсфхцчшщ", /* U_BEFORE_SHCH: what may not precede щ */
+    "аеиіоуюяєїн",     /* U_AFTER_SHCH: the only letters after щ */
+    "бгґджзпфхцсяюєї", /* U_AFTER_CH */
+    "фхцчшптзяюєї",    /* U_AFTER_ZH */
+    "жзчцфхбгґдяюєї",  /* U_AFTER_SH */
+    "бгґджзпфхчшїє",   /* U_AFTER_TS (ця, цю are fine) */
+    "бвгґджзпхц",      /* U_AFTER_F */
+};
+static ls_char g_uk_sets[U_COUNT][16];
+
+static int in_uk(int set, ls_char c)
+{
+    for (const ls_char *p = g_uk_sets[set]; *p; p++)
+        if (*p == c)
+            return 1;
+    return 0;
+}
+
 static int in_set(int set, ls_char c)
 {
     for (const ls_char *p = g_sets[set]; *p; p++)
@@ -296,12 +345,17 @@ static void ls_init(void)
     g_inited = 1;
     wset_add_words(&g_common_en, COMMON_EN);
     wset_add_words(&g_common_ru, COMMON_RU);
+    wset_add_words(&g_common_uk, COMMON_UK);
     wset_add_words(&g_onsets, ONSETS);
     wset_add_words(&g_codas, CODAS);
     wset_add_words(&g_bad_en, BAD_EN);
     for (int i = 0; i < S_COUNT; i++) {
         int n = ls_from_utf8(SET_SRC[i], strlen(SET_SRC[i]), g_sets[i], 15);
         g_sets[i][n] = 0;
+    }
+    for (int i = 0; i < U_COUNT; i++) {
+        int n = ls_from_utf8(UK_SET_SRC[i], strlen(UK_SET_SRC[i]), g_uk_sets[i], 15);
+        g_uk_sets[i][n] = 0;
     }
 }
 
@@ -362,6 +416,72 @@ static int ru_plausible(const ls_char *w, int n)
                 if (bad_ru(p, c))
                     return 0;
                 if (i > 1 && p == c && pp == c)
+                    return 0;
+            }
+        }
+        pp = p;
+        p = c;
+    }
+    return has_v;
+}
+
+/* ------------------------------------------------------------------ Ukrainian rules */
+static const ls_char UK_SOFT = 0x44C, UK_J = 0x439, UK_JI = 0x457, UK_JE = 0x454, UK_O = 0x43E;
+
+/* p — previous character, c — current one (a letter or the apostrophe): true when the pair does not occur. */
+static int bad_uk(ls_char p, ls_char c)
+{
+    int pv = in_uk(U_V, p);
+    if (c == UK_SOFT)
+        return !in_uk(U_SOFT_OK, p);
+    if (is_apos(c))
+        return pv || p == UK_SOFT || p == UK_J || is_apos(p) || p == CH('-');
+    if (p == CH('-')) return 0;
+    if (is_apos(p))   return !in_uk(U_AFTER_APOS, c);
+    if (c == UK_JI)   return !pv;
+    if (p == UK_SOFT) return (in_uk(U_V, c) && c != UK_O) || c == UK_J;
+    if (p == UK_J)    return in_uk(U_AFTER_J, c);
+    if (c == RU_SHCH) return in_uk(U_BEFORE_SHCH, p);
+    if (p == RU_SHCH) return !in_uk(U_AFTER_SHCH, c);
+    if (p == RU_CH)   return in_uk(U_AFTER_CH, c);
+    if (p == RU_ZH)   return in_uk(U_AFTER_ZH, c);
+    if (p == RU_SH)   return in_uk(U_AFTER_SH, c);
+    if (p == RU_TS)   return in_uk(U_AFTER_TS, c);
+    if (p == RU_F)    return in_uk(U_AFTER_F, c);
+    return 0;
+}
+
+static int uk_plausible(const ls_char *w, int n)
+{
+    if (n < 3)
+        return 0;
+    if (w[0] == UK_SOFT || is_apos(w[0]) || is_apos(w[n - 1]))
+        return 0;
+    int has_v = 0, run = 0;
+    ls_char p = 0, pp = 0;
+    for (int i = 0; i < n; i++) {
+        ls_char c = w[i];
+        if (c == CH('-')) {
+            if (i == 0 || i == n - 1)
+                return 0;
+            run = 0;
+        } else {
+            if (!ls_is_uk(c) && !is_apos(c))
+                return 0;
+            if (in_uk(U_V, c)) {
+                has_v = 1;
+                run = 0;
+            } else if (c != UK_SOFT && !is_apos(c)) {
+                if (++run > 5)
+                    return 0;
+            }
+            if (i > 0) {
+                if (bad_uk(p, c))
+                    return 0;
+                if (i > 1 && p == c && pp == c)
+                    return 0;
+                /* є after a consonant only ends a word: синє, третє */
+                if (c == UK_JE && i < n - 1 && !in_uk(U_V, p) && !is_apos(p) && p != CH('-'))
                     return 0;
             }
         }
@@ -437,12 +557,18 @@ static int en_plausible_token(const ls_char *t, int n)
     return any;
 }
 
+/* cyr: 0 — latin letters, 1 — Russian, 2 — Ukrainian */
+static int letter_of(ls_char c, int cyr)
+{
+    return cyr == 2 ? ls_is_uk(c) : cyr ? ls_is_cyr(c) : ls_is_lat(c);
+}
+
 static void trim_to(const ls_char *s, int n, int cyr, int *from, int *len)
 {
     int a = 0, b = n - 1;
-    while (a <= b && !(cyr ? ls_is_cyr(s[a]) : ls_is_lat(s[a])))
+    while (a <= b && !letter_of(s[a], cyr))
         a++;
-    while (b >= a && !(cyr ? ls_is_cyr(s[b]) : ls_is_lat(s[b])))
+    while (b >= a && !letter_of(s[b], cyr))
         b--;
     *from = a;
     *len = b - a + 1;
@@ -461,7 +587,16 @@ static int all_lat(const ls_char *s, int n)
 /* ------------------------------------------------------------------ the decision */
 int ls_should_switch(const ls_char *en_in, int en_len, const ls_char *ru_in, int ru_len, int cur_is_en)
 {
+    return ls_should_switch_lang(en_in, en_len, ru_in, ru_len, cur_is_en, LS_LANG_RU);
+}
+
+/* ru* below is the other language's text (Russian or Ukrainian). */
+int ls_should_switch_lang(const ls_char *en_in, int en_len, const ls_char *ru_in, int ru_len, int cur_is_en, int lang)
+{
     ls_init();
+    const int uk = lang == LS_LANG_UK;
+    const wset *common_xx = uk ? &g_common_uk : &g_common_ru;
+    int (*plausible)(const ls_char *, int) = uk ? uk_plausible : ru_plausible;
     if (en_len <= 0 || ru_len <= 0 || en_len > MAXW || ru_len > MAXW)
         return 0;
     const ls_char *cur = cur_is_en ? en_in : ru_in;
@@ -490,7 +625,7 @@ int ls_should_switch(const ls_char *en_in, int en_len, const ls_char *ru_in, int
 
     int ef, el, rf, rl;
     trim_to(en, en_len, 0, &ef, &el);
-    trim_to(ru, ru_len, 1, &rf, &rl);
+    trim_to(ru, ru_len, uk ? 2 : 1, &rf, &rl);
     const ls_char *ec = en + ef, *rc = ru + rf;
 
     if (cur_is_en) {
@@ -498,17 +633,17 @@ int ls_should_switch(const ls_char *en_in, int en_len, const ls_char *ru_in, int
             return 0;
         if (wset_has(&g_exc, ec, el) || wset_has(&g_common_en, ec, el))
             return 0;
-        if (wset_has(&g_common_ru, rc, rl))
+        if (wset_has(common_xx, rc, rl))
             return 1;
-        return ru_plausible(rc, rl) && !en_plausible_token(ec, el);
+        return plausible(rc, rl) && !en_plausible_token(ec, el);
     }
     if (el < 2 || !all_lat(ec, el))
         return 0;
-    if (wset_has(&g_exc, rc, rl) || wset_has(&g_common_ru, rc, rl))
+    if (wset_has(&g_exc, rc, rl) || wset_has(common_xx, rc, rl))
         return 0;
     if (wset_has(&g_common_en, ec, el))
         return 1;
-    return el >= 3 && !ru_plausible(rc, rl) && en_plausible_word(ec, el);
+    return el >= 3 && !plausible(rc, rl) && en_plausible_word(ec, el);
 }
 
 /* ------------------------------------------------------------------ exceptions */
@@ -594,6 +729,10 @@ static const char TAB_EN[] =
 static const char TAB_RU[] =
     "ёйцукенгшщзхъфывапролджэячсмитьбю.ЁЙЦУКЕНГШЩЗХЪФЫВАПРОЛДЖЭЯЧСМИТЬБЮ,\"№;:?/";
 
+/* The standard Ukrainian layout: і ї є in place of ы ъ э, the apostrophe on the ё key. */
+static const char TAB_UK[] =
+    "'йцукенгшщзхїфівапролджєячсмитьбю.ʼЙЦУКЕНГШЩЗХЇФІВАПРОЛДЖЄЯЧСМИТЬБЮ,\"№;:?/";
+
 typedef struct { const char *typed; int cur_is_en; int expect; } tcase;
 static const tcase CASES[] = {
     /* typed in the English layout */
@@ -607,16 +746,27 @@ static const tcase CASES[] = {
     {"привет", 0, 0}, {"днк", 0, 0}, {"хорошо", 0, 0}, {"компьютер", 0, 0}, {"спс", 0, 0}, {"молоко", 0, 0},
 };
 
-static int tab_convert(const ls_char *s, int n, ls_char *out, int to_ru)
+/* Ukrainian: typed word, layout, expected decision. */
+static const tcase UK_CASES[] = {
+    {"ghbdsn", 1, 1}, {"lzre.", 1, 1}, {"lj,ht", 1, 1}, {"nfr", 1, 1}, {"v`zcj", 1, 1}, {"cmjujlys", 1, 1},
+    {"rhf]yf", 1, 1}, {"hello", 1, 0}, {"this", 1, 0}, {"file.txt", 1, 0}, {"don't", 1, 0}, {"strength", 1, 0},
+    {"руддщ", 0, 1}, {"цщкдв", 0, 1}, {"ерші", 0, 1}, {"привіт", 0, 0}, {"дякую", 0, 0},
+    {"м'ясо", 0, 0}, {"їжак", 0, 0}, {"сьогодні", 0, 0}, {"добре", 0, 0}, {"країна", 0, 0}, {"синє", 0, 0},
+    {"щоб", 0, 0}, {"з'їзд", 0, 0},
+};
+
+static int tab_convert(const ls_char *s, int n, ls_char *out, int to_ru, int uk)
 {
-    static ls_char en[96], ru[96];
+    static ls_char en[96], ru[96], ukr[96];
     static int len;
     if (!len) {
         len = ls_from_utf8(TAB_EN, strlen(TAB_EN), en, 96);
         ls_from_utf8(TAB_RU, strlen(TAB_RU), ru, 96);
+        ls_from_utf8(TAB_UK, strlen(TAB_UK), ukr, 96);
     }
+    const ls_char *xx = uk ? ukr : ru;
     memcpy(out, s, (size_t)n * sizeof(ls_char));
-    ls_map_text(out, n, to_ru ? en : ru, to_ru ? ru : en, len);
+    ls_map_text(out, n, to_ru ? en : xx, to_ru ? xx : en, len);
     return n;
 }
 
@@ -624,19 +774,23 @@ int ls_selftest(char *report, int cap)
 {
     int fails = 0, k = 0;
     report[0] = 0;
-    for (size_t i = 0; i < sizeof CASES / sizeof CASES[0]; i++) {
-        const tcase *t = &CASES[i];
+    const size_t n_ru = sizeof CASES / sizeof CASES[0], n_uk = sizeof UK_CASES / sizeof UK_CASES[0];
+    for (size_t i = 0; i < n_ru + n_uk; i++) {
+        const int uk = i >= n_ru;
+        const tcase *t = uk ? &UK_CASES[i - n_ru] : &CASES[i];
+        const int lang = uk ? LS_LANG_UK : LS_LANG_RU;
         ls_char typed[MAXW], alt[MAXW];
         char alt8[MAXW * 3];
         int n = ls_from_utf8(t->typed, strlen(t->typed), typed, MAXW);
-        tab_convert(typed, n, alt, t->cur_is_en);
-        int got = t->cur_is_en ? ls_should_switch(typed, n, alt, n, 1) : ls_should_switch(alt, n, typed, n, 0);
+        tab_convert(typed, n, alt, t->cur_is_en, uk);
+        int got = t->cur_is_en ? ls_should_switch_lang(typed, n, alt, n, 1, lang)
+                               : ls_should_switch_lang(alt, n, typed, n, 0, lang);
         alt8[ls_to_utf8(alt, n, alt8, (int)sizeof alt8 - 1)] = 0;
         if (got != t->expect)
             fails++;
         if (k < cap - 1)
-            k += snprintf(report + k, (size_t)(cap - k), "%s %-12s -> %-14s %s\n", got == t->expect ? "ok  " : "FAIL",
-                          t->typed, alt8, got ? "switch" : "keep");
+            k += snprintf(report + k, (size_t)(cap - k), "%s %s %-12s -> %-14s %s\n", got == t->expect ? "ok  " : "FAIL",
+                          uk ? "uk" : "ru", t->typed, alt8, got ? "switch" : "keep");
     }
     return fails;
 }

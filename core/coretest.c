@@ -1,7 +1,8 @@
 /* Runs the detector self-test from the command line: coretest  → report, exit code = failures.
  *
  * coretest --decide [exceptions.txt] reads lines "E<TAB>en<TAB>ru" or "R<TAB>en<TAB>ru" (UTF-8) from stdin,
- * where E/R is the layout the word was typed in, and prints 1 (switch) or 0 (keep) per line.
+ * where E/R is the layout the word was typed in, and prints 1 (switch) or 0 (keep) per line. F/U are the same for
+ * the English / Ukrainian pair: F — typed in English, U — typed in Ukrainian (the third column is then Ukrainian).
  * tools/extension/test-core.mjs uses it to check that the browser extension's JavaScript port decides the same. */
 #define _CRT_SECURE_NO_WARNINGS
 #include <stdio.h>
@@ -30,13 +31,16 @@ static int decide(const char *exc_path)
             line[--len] = 0;
         char *t1 = strchr(line, '\t');
         char *t2 = t1 ? strchr(t1 + 1, '\t') : NULL;
-        if (!t1 || !t2 || (line[0] != 'E' && line[0] != 'R')) {
+        if (!t1 || !t2 || !strchr("ERFU", line[0])) {
             puts("?");
             continue;
         }
         int en_len = ls_from_utf8(t1 + 1, (size_t)(t2 - t1 - 1), en, 1024);
         int ru_len = ls_from_utf8(t2 + 1, strlen(t2 + 1), ru, 1024);
-        puts(ls_should_switch(en, en_len, ru, ru_len, line[0] == 'E') ? "1" : "0");
+        int uk = line[0] == 'F' || line[0] == 'U';
+        puts(ls_should_switch_lang(en, en_len, ru, ru_len, line[0] == 'E' || line[0] == 'F', uk ? LS_LANG_UK : LS_LANG_RU)
+                 ? "1"
+                 : "0");
     }
     return 0;
 }

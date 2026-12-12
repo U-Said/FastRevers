@@ -27,7 +27,7 @@ namespace {
 constexpr ULONG_PTR kMagic = 0x4C53;   // marks our own SendInput events so the hook skips them
 constexpr DWORD kTapMaxHold = 400;     // ms: a longer Shift press is not a tap
 constexpr DWORD kDoubleTapGap = 400;   // ms between the two taps of a double Shift
-constexpr WORD kLangEn = LANG_ENGLISH, kLangRu = LANG_RUSSIAN;
+constexpr WORD kLangEn = LANG_ENGLISH, kLangRu = LANG_RUSSIAN, kLangUk = LANG_UKRAINIAN;
 const wchar_t kWndClass[] = L"LS_LiteSwitcher";        // the same in every version since 2.0: one copy of any
 const wchar_t kMutex[] = L"Local\\LS_LiteSwitcher";     // of them runs, and an older one is found and closed
 const wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -277,25 +277,35 @@ WORD Lang(HKL h) { return PRIMARYLANGID(LOWORD((UINT_PTR)h)); }
 
 int LayoutList(HKL *list, int cap) { return GetKeyboardLayoutList(cap, list); }
 
-// The English and Russian layouts; the active one is preferred when there are several of a language.
+// The languages paired with English: Russian and Ukrainian.
+bool IsOther(HKL h) { return h && (Lang(h) == kLangRu || Lang(h) == kLangUk); }
+int CoreLang(HKL h) { return Lang(h) == kLangUk ? LS_LANG_UK : LS_LANG_RU; }
+
+HKL g_lastOther = 0;  // the Russian or Ukrainian layout used last: it is the pair for English
+
+// The English layout and the other one of the pair (Russian or Ukrainian). The active layout is preferred; with
+// English active, the other one is the one used last, else the first in the Windows list.
 void FindLayouts(HKL cur, HKL *en, HKL *ru)
 {
     HKL list[64];
     int n = LayoutList(list, 64);
     *en = *ru = nullptr;
+    bool lastFound = false;
     for (int i = 0; i < n; i++) {
         if (Lang(list[i]) == kLangEn && !*en) *en = list[i];
-        if (Lang(list[i]) == kLangRu && !*ru) *ru = list[i];
+        if (IsOther(list[i]) && !*ru) *ru = list[i];
+        if (list[i] == g_lastOther) lastFound = true;
     }
+    if (lastFound) *ru = g_lastOther;
     if (cur && Lang(cur) == kLangEn) *en = cur;
-    if (cur && Lang(cur) == kLangRu) *ru = cur;
+    if (IsOther(cur)) *ru = g_lastOther = cur;
 }
 
 HKL NextLayout(HKL cur)
 {
     HKL en, ru;
     FindLayouts(cur, &en, &ru);
-    if (en && ru) return Lang(cur) == kLangRu ? en : ru;
+    if (en && ru) return IsOther(cur) ? en : ru;
     HKL list[64];
     int n = LayoutList(list, 64);
     if (n < 2) return cur;
@@ -578,9 +588,8 @@ void ConvertSelection()
     if (g_selBusy) return;
     g_selBusy = true;
     HWND target;
-    FocusLayout(&target);
     HKL en, ru;
-    FindLayouts(nullptr, &en, &ru);
+    FindLayouts(FocusLayout(&target), &en, &ru);
     if (en && ru) {
         std::vector<ClipItem> saved = SaveClipboard();
         if (OpenClip()) {
@@ -687,14 +696,15 @@ bool TryAuto()
     bool curIsEn;
     if (Lang(cur) == kLangEn)
         curIsEn = true;
-    else if (Lang(cur) == kLangRu)
+    else if (IsOther(cur))
         curIsEn = false;
     else
         return false;
     HKL alt = curIsEn ? ru : en;
     std::wstring curText = Render(g_buf, cur), altText = Render(g_buf, alt);
     const std::wstring &e = curIsEn ? curText : altText, &r = curIsEn ? altText : curText;
-    if (!ls_should_switch((const ls_char *)e.data(), (int)e.size(), (const ls_char *)r.data(), (int)r.size(), curIsEn))
+    if (!ls_should_switch_lang((const ls_char *)e.data(), (int)e.size(), (const ls_char *)r.data(), (int)r.size(),
+                               curIsEn, CoreLang(ru)))
         return false;
     Queue({false, (int)curText.size(), altText, VK_SPACE, target, alt, L""});
     PushKey(VK_SPACE, 0x39, false);
@@ -1205,27 +1215,58 @@ int SelfTest(const wchar_t *path)
     std::string out = "== detector ==\n";
     out += report;
     out += "== layouts (" + std::string(sizeof(void *) == 8 ? "64" : "32") + "-bit) ==\n";
-    HKL en, ru, loaded = nullptr;
-    FindLayouts(nullptr, &en, &ru);
-    if (!en) en = LoadKeyboardLayoutW(L"00000409", KLF_NOTELLSHELL);
-    if (!ru) ru = loaded = LoadKeyboardLayoutW(L"00000419", KLF_NOTELLSHELL);
-    if (!en || !ru) {
-        out += "FAIL no English or Russian layout\n";
-        fails++;
-    } else {
-        struct Case {
-            const wchar_t *typed;
-            bool inEn;
-            const wchar_t *expect;
-            int fix;  // expected auto-fix decision, -1 = not checked
-        };
-        const Case cases[] = {
-            {L"ghbdtn", true, L"привет", 1},          {L"Ghbdtn? vbh!", true, L"Привет, мир!", -1},
-            {L"cgfcb,j", true, L"спасибо", 1},        {L"[jhjij", true, L"хорошо", 1},
-            {L"hello", true, L"руддщ", 0},            {L"руддщ", false, L"hello", 1},
-            {L"Руддщб цщкдв", false, L"Hello, world", -1}, {L"привет", false, L"ghbdtn", 0},
-        };
-        for (const Case &c : cases) {
+    // A layout of the language from the Windows list, else loaded for the test only (and unloaded after).
+    std::vector<HKL> loaded;
+    auto layoutOf = [&](WORD lang, const wchar_t *klid) -> HKL {
+        HKL list[64];
+        int n = LayoutList(list, 64);
+        for (int i = 0; i < n; i++)
+            if (Lang(list[i]) == lang) return list[i];
+        HKL h = LoadKeyboardLayoutW(klid, KLF_NOTELLSHELL);
+        if (h) loaded.push_back(h);
+        return h;
+    };
+    struct Case {
+        const wchar_t *typed;
+        bool inEn;
+        const wchar_t *expect;
+        int fix;  // expected auto-fix decision, -1 = not checked
+    };
+    static const Case ruCases[] = {
+        {L"ghbdtn", true, L"привет", 1},          {L"Ghbdtn? vbh!", true, L"Привет, мир!", -1},
+        {L"cgfcb,j", true, L"спасибо", 1},        {L"[jhjij", true, L"хорошо", 1},
+        {L"hello", true, L"руддщ", 0},            {L"руддщ", false, L"hello", 1},
+        {L"Руддщб цщкдв", false, L"Hello, world", -1}, {L"привет", false, L"ghbdtn", 0},
+    };
+    static const Case ukCases[] = {
+        {L"ghbdsn", true, L"привіт", 1},          {L"lzre.", true, L"дякую", 1},
+        {L"rhf]yf", true, L"країна", 1},          {L"Ghbdsn? cdsn!", true, L"Привіт, світ!", -1},
+        {L"hello", true, L"руддщ", 0},            {L"руддщ", false, L"hello", 1},
+        {L"сьогодні", false, L"cmjujlys", 0},     {L"їжак", false, L"];fr", 0},
+    };
+    struct Pair {
+        const char *name;
+        WORD lang;
+        const wchar_t *klid;
+        const Case *cases;
+        size_t count;
+    };
+    const Pair pairs[] = {{"Russian", kLangRu, L"00000419", ruCases, sizeof ruCases / sizeof ruCases[0]},
+                          {"Ukrainian", kLangUk, L"00000422", ukCases, sizeof ukCases / sizeof ukCases[0]}};
+    HKL en = layoutOf(kLangEn, L"00000409");
+    for (const Pair &pair : pairs) {
+        HKL ru = layoutOf(pair.lang, pair.klid);
+        out += std::string("-- English / ") + pair.name + "\n";
+        if (!en || !ru) {
+            out += std::string("FAIL no English or ") + pair.name + " layout\n";
+            fails++;
+            continue;
+        }
+        std::wstring me, mr;
+        BuildMap(en, ru, me, mr);
+        out += "map " + Utf8(me) + "\n    " + Utf8(mr) + "\n";
+        for (size_t i = 0; i < pair.count; i++) {
+            const Case &c = pair.cases[i];
             std::vector<Key> keys = KeysFor(c.typed, c.inEn ? en : ru);
             std::wstring same = Render(keys, c.inEn ? en : ru), other = Render(keys, c.inEn ? ru : en);
             std::wstring mapped = MapText(c.typed, en, ru, c.inEn);
@@ -1233,8 +1274,8 @@ int SelfTest(const wchar_t *path)
             int fix = -1;
             if (c.fix >= 0) {
                 const std::wstring &e = c.inEn ? same : other, &r = c.inEn ? other : same;
-                fix = ls_should_switch((const ls_char *)e.data(), (int)e.size(), (const ls_char *)r.data(),
-                                       (int)r.size(), c.inEn);
+                fix = ls_should_switch_lang((const ls_char *)e.data(), (int)e.size(), (const ls_char *)r.data(),
+                                            (int)r.size(), c.inEn, CoreLang(ru));
                 ok = ok && fix == c.fix;
             }
             if (!ok) fails++;
@@ -1242,7 +1283,7 @@ int SelfTest(const wchar_t *path)
                    (fix < 0 ? "" : fix ? ", switch" : ", keep") + "\n";
         }
     }
-    if (loaded) UnloadKeyboardLayout(loaded);
+    for (HKL h : loaded) UnloadKeyboardLayout(h);
     out += std::to_string(fails) + " failed\n";
     HANDLE h = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h != INVALID_HANDLE_VALUE) {
@@ -1311,8 +1352,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int)
     FindLayouts(nullptr, &en, &ru);
     if (!en || !ru) {
         Balloon(T(L"FastRevers: нужны две раскладки", L"FastRevers needs two layouts"),
-                T(L"Добавьте в Windows раскладки «Русская» и «Английская (США)».",
-                  L"Add the Russian and English (US) keyboard layouts in Windows settings."));
+                T(L"Добавьте в Windows раскладку «Английская (США)» и «Русская» или «Украинская».",
+                  L"Add the English (US) and the Russian or Ukrainian keyboard layouts in Windows settings."));
     } else if (g_closedOld || g_adoptedFiles || g_adoptedStartup) {
         std::wstring old = g_oldExe ? g_oldExe : L"LiteSwitcher.exe";
         std::wstring text = T(L"Раньше программа называлась ", L"The program used to be called ");
