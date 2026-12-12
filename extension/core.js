@@ -28,7 +28,7 @@
     for (let i = 0; i < s.length; i++) {
       const c = s.charCodeAt(i);
       if ((c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A)) lat++;
-      else if ((c >= 0x400 && c <= 0x45F) || c === 0x490 || c === 0x491) cyr++;
+      else if ((c >= 0x400 && c <= 0x45F) || c === 0x490 || c === 0x491 || (c >= 0x5D0 && c <= 0x5EA)) cyr++;
     }
     return lat >= cyr;
   }

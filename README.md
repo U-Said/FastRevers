@@ -6,7 +6,7 @@
 
 <a id="english"></a>
 
-**FastRevers™** is a lightweight keyboard layout switcher for Windows and macOS, a Punto Switcher alternative. It pairs English with Russian or Ukrainian (EN/RU, EN/UK). One small app, no installer: download, unzip, run.
+**FastRevers™** is a lightweight keyboard layout switcher for Windows and macOS, a Punto Switcher alternative. It pairs English with Russian, Ukrainian or Hebrew (EN/RU, EN/UK, EN/HE). One small app, no installer: download, unzip, run.
 
 > **LiteSwitcher is now FastRevers.** Since version 2.2 the app is called FastRevers (it was LS up to 2.1 and LiteSwitcher in 2.1), and this repository moved here from github.com/U-Said/LiteSwitcher; old links lead here. FastRevers takes over the settings, exceptions and autostart of the earlier version by itself.
 > **Beware:** LiteSwitcher.exe files in other GitHub repositories have nothing to do with this app, and VirusTotal detects them as a trojan. Do not download or run them.
@@ -54,7 +54,7 @@ Nothing else to install: no AutoHotkey, no Hammerspoon, no libraries.
 1. Unzip `FastRevers-macOS.zip` and drag **FastRevers.app** to **Applications**.
 2. Open FastRevers. It is not notarized, so macOS blocks the first launch: open **System Settings → Privacy & Security** and click **Open Anyway** at the bottom (on macOS 14 and older: right-click FastRevers.app → **Open**).
 3. Allow FastRevers in **Privacy & Security → Accessibility**. A few seconds later its icon in the menu bar turns solid and FastRevers is working.
-4. You need two input sources: an English one (**ABC** or **U.S.**) and **Russian**, **Russian – PC** or **Ukrainian – PC**.
+4. You need two input sources: an English one (**ABC** or **U.S.**) and **Russian**, **Russian – PC**, **Ukrainian – PC** or **Hebrew**.
 5. To start FastRevers automatically, tick **Open at login** in its menu.
 
 After an update macOS may stop trusting FastRevers: remove it from **Accessibility** with “−” and enable it again.
@@ -79,8 +79,8 @@ The same FastRevers inside the browser: for Chrome, Edge, Opera, Yandex Browser,
 
 ## Notes
 
-- Languages: English with Russian or with Ukrainian. With both Russian and Ukrainian layouts installed, English is paired with the one you used last.
-- There is no dictionary: each word is judged by the spelling rules of English and of Russian or Ukrainian and by lists of common words, so misses and false positives are possible.
+- Languages: English with Russian, Ukrainian or Hebrew. With several of these layouts installed, English is paired with the one you used last. Hebrew has no capital letters and Shift in the Hebrew layout types Latin capitals, so a word typed with Shift is not auto-fixed there; because Hebrew is written without vowels, FastRevers fixes a Hebrew word typed in the English layout more cautiously, and misses some short words (fix them with a double `Shift`).
+- There is no dictionary: each word is judged by the spelling rules of English and of Russian, Ukrainian or Hebrew and by lists of common words, so misses and false positives are possible.
 - Auto-switching is off in terminals. Exclude other apps with an `@app_name` line in the exceptions file.
 - macOS hides keystrokes in password fields from FastRevers. On Windows FastRevers skips classic password boxes; it cannot detect password fields in browsers, but a word is only fixed after Space, and passwords rarely contain spaces.
 - Updates: at first start FastRevers asks whether to check for new versions. If you agree, every 12 hours it reads the latest version number from fastrevers.com (nothing about you is sent). When a new version is out, “Update” in the menu downloads it from GitHub, checks its SHA-256 and restarts FastRevers. Installed with winget, Scoop or Homebrew, it shows the update command instead; the Microsoft Store version is updated by the Store. “Check for updates” and “Check now” are in the menu. Details: [PRIVACY.md](PRIVACY.md#checking-for-a-new-version).
@@ -144,7 +144,7 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 
 [English](#english) · Сайт: [fastrevers.com](https://fastrevers.com)
 
-**FastRevers™** — лёгкий переключатель раскладки для Windows и macOS, альтернатива Punto Switcher. Работает с парами «английская — русская» и «английская — украинская». Одна маленькая программа без установки: скачали, распаковали, запустили.
+**FastRevers™** — лёгкий переключатель раскладки для Windows и macOS, альтернатива Punto Switcher. Работает с парами «английская — русская», «английская — украинская» и «английская — иврит». Одна маленькая программа без установки: скачали, распаковали, запустили.
 
 > **LiteSwitcher теперь FastRevers.** С версии 2.2 программа называется FastRevers (до 2.1 — LS, в 2.1 — LiteSwitcher), а репозиторий переехал сюда с адреса github.com/U-Said/LiteSwitcher; старые ссылки ведут сюда же. Настройки, исключения и автозапуск прежней версии FastRevers переносит сам.
 > **Осторожно:** файлы LiteSwitcher.exe из других репозиториев GitHub к этой программе отношения не имеют, VirusTotal определяет их как троян. Не скачивайте и не запускайте их.
@@ -206,7 +206,7 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 1. Скачайте `FastRevers-macOS.zip`, распакуйте и перетащите **FastRevers.app** в папку **Программы**.
 2. Откройте FastRevers. Приложение не заверено Apple, поэтому при первом запуске macOS его остановит. Откройте **Системные настройки → Конфиденциальность и безопасность** и внизу нажмите **Всё равно открыть**. В macOS 14 и старше можно проще: правый щелчок по FastRevers.app → **Открыть**.
 3. Разрешите FastRevers управлять компьютером: **Конфиденциальность и безопасность → Универсальный доступ** → включите FastRevers. Через пару секунд значок в строке меню станет ярким — можно печатать.
-4. Проверьте, что в системе есть две раскладки: английская (**ABC** или **США**) и **Русская**, **Русская — ПК** или **Украинская — ПК**.
+4. Проверьте, что в системе есть две раскладки: английская (**ABC** или **США**) и **Русская**, **Русская — ПК**, **Украинская — ПК** или **Иврит**.
 5. Чтобы FastRevers запускался сам, включите в его меню **Запускать при входе в систему**.
 
 После обновления macOS может перестать считать FastRevers доверенным. Тогда удалите его из **Универсального доступа** кнопкой «−» и включите снова.
@@ -237,8 +237,8 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 
 ## Особенности
 
-- Языки: английский с русским или с украинским. Если в системе есть и русская, и украинская раскладка, парой к английской будет та, которой пользовались последней.
-- Словаря нет: слово оценивается по правилам английского и русского или украинского языка и по спискам частых слов, поэтому возможны пропуски и ложные срабатывания.
+- Языки: английский с русским, украинским или ивритом. Если в системе несколько таких раскладок, парой к английской будет та, которой пользовались последней. В иврите нет заглавных букв, а `Shift` в раскладке иврита печатает латинские заглавные, поэтому слово, набранное с `Shift`, там не исправляется автоматически. Иврит пишется без гласных, поэтому слово на иврите, набранное в английской раскладке, FastRevers исправляет осторожнее и пропускает часть коротких слов (их исправит двойной `Shift`).
+- Словаря нет: слово оценивается по правилам английского и русского, украинского или иврита и по спискам частых слов, поэтому возможны пропуски и ложные срабатывания.
 - В терминалах автопереключение выключено. Другие программы можно исключить строкой `@имя_программы` в файле исключений.
 - В полях паролей macOS сама скрывает нажатия от FastRevers. В Windows FastRevers не трогает классические поля паролей; поле пароля в браузере он не распознаёт, но слово исправляется только после пробела, а в паролях пробелов обычно нет.
 - Обновления: при первом запуске FastRevers спрашивает, проверять ли новые версии. Если согласиться, раз в 12 часов он узнаёт на fastrevers.com номер последней версии (никаких данных о вас не отправляется). Когда вышла новая версия, пункт меню «Обновить» скачивает её с GitHub, сверяет SHA-256 и перезапускает FastRevers. Если программа установлена через winget, Scoop или Homebrew, он показывает команду обновления; версию из Microsoft Store обновляет Store. Пункты «Проверять обновления» и «Проверить сейчас» — в меню. Подробно — в [PRIVACY.md](PRIVACY.md#проверка-новой-версии).

@@ -29,7 +29,7 @@ namespace {
 constexpr ULONG_PTR kMagic = 0x4C53;   // marks our own SendInput events so the hook skips them
 constexpr DWORD kTapMaxHold = 400;     // ms: a longer Shift press is not a tap
 constexpr DWORD kDoubleTapGap = 400;   // ms between the two taps of a double Shift
-constexpr WORD kLangEn = LANG_ENGLISH, kLangRu = LANG_RUSSIAN, kLangUk = LANG_UKRAINIAN;
+constexpr WORD kLangEn = LANG_ENGLISH, kLangRu = LANG_RUSSIAN, kLangUk = LANG_UKRAINIAN, kLangHe = LANG_HEBREW;
 #ifndef LS_TEST_UPDATE
 const wchar_t kWndClass[] = L"LS_LiteSwitcher";        // the same in every version since 2.0: one copy of any
 const wchar_t kMutex[] = L"Local\\LS_LiteSwitcher";     // of them runs, and an older one is found and closed
@@ -287,13 +287,13 @@ WORD Lang(HKL h) { return PRIMARYLANGID(LOWORD((UINT_PTR)h)); }
 
 int LayoutList(HKL *list, int cap) { return GetKeyboardLayoutList(cap, list); }
 
-// The languages paired with English: Russian and Ukrainian.
-bool IsOther(HKL h) { return h && (Lang(h) == kLangRu || Lang(h) == kLangUk); }
-int CoreLang(HKL h) { return Lang(h) == kLangUk ? LS_LANG_UK : LS_LANG_RU; }
+// The languages paired with English: Russian, Ukrainian and Hebrew.
+bool IsOther(HKL h) { return h && (Lang(h) == kLangRu || Lang(h) == kLangUk || Lang(h) == kLangHe); }
+int CoreLang(HKL h) { return Lang(h) == kLangUk ? LS_LANG_UK : Lang(h) == kLangHe ? LS_LANG_HE : LS_LANG_RU; }
 
-HKL g_lastOther = 0;  // the Russian or Ukrainian layout used last: it is the pair for English
+HKL g_lastOther = 0;  // the Russian, Ukrainian or Hebrew layout used last: it is the pair for English
 
-// The English layout and the other one of the pair (Russian or Ukrainian). The active layout is preferred; with
+// The English layout and the other one of the pair (Russian, Ukrainian or Hebrew). The active layout is preferred; with
 // English active, the other one is the one used last, else the first in the Windows list.
 void FindLayouts(HKL cur, HKL *en, HKL *ru)
 {
@@ -1613,6 +1613,12 @@ int SelfTest(const wchar_t *path)
         {L"hello", true, L"руддщ", 0},            {L"руддщ", false, L"hello", 1},
         {L"сьогодні", false, L"cmjujlys", 0},     {L"їжак", false, L"];fr", 0},
     };
+    static const Case heCases[] = {
+        {L"akuo", true, L"שלום", 1},              {L"njac", true, L"מחשב", 1},
+        {L",usv", true, L"תודה", 1},              {L"hello", true, L"יקךךם", 0},
+        {L"יקךךם", false, L"hello", 1},           {L"שלום", false, L"akuo", 0},
+        {L"ג'ירפה", false, L"dwhrpv", 0},         {L"akuo ngkl", true, L"שלום מעלך", -1},
+    };
     struct Pair {
         const char *name;
         WORD lang;
@@ -1621,7 +1627,8 @@ int SelfTest(const wchar_t *path)
         size_t count;
     };
     const Pair pairs[] = {{"Russian", kLangRu, L"00000419", ruCases, sizeof ruCases / sizeof ruCases[0]},
-                          {"Ukrainian", kLangUk, L"00000422", ukCases, sizeof ukCases / sizeof ukCases[0]}};
+                          {"Ukrainian", kLangUk, L"00000422", ukCases, sizeof ukCases / sizeof ukCases[0]},
+                          {"Hebrew", kLangHe, L"0000040D", heCases, sizeof heCases / sizeof heCases[0]}};
     HKL en = layoutOf(kLangEn, L"00000409");
     for (const Pair &pair : pairs) {
         HKL ru = layoutOf(pair.lang, pair.klid);
@@ -1751,8 +1758,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int)
                 T(L"Установлена версия " TEXT(LS_VERSION) L".", L"Version " TEXT(LS_VERSION) L" is installed."));
     } else if (!en || !ru) {
         Balloon(T(L"FastRevers: нужны две раскладки", L"FastRevers needs two layouts"),
-                T(L"Добавьте в Windows раскладку «Английская (США)» и «Русская» или «Украинская».",
-                  L"Add the English (US) and the Russian or Ukrainian keyboard layouts in Windows settings."));
+                T(L"Добавьте в Windows раскладку «Английская (США)» и «Русская», «Украинская» или «Иврит».",
+                  L"Add the English (US) and the Russian, Ukrainian or Hebrew keyboard layouts in Windows settings."));
     } else if (g_closedOld || g_adoptedFiles || g_adoptedStartup) {
         std::wstring old = g_oldExe ? g_oldExe : L"LiteSwitcher.exe";
         std::wstring text = T(L"Раньше программа называлась ", L"The program used to be called ");

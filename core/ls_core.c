@@ -88,6 +88,7 @@ int ls_is_uk(ls_char c)
     return (c >= 0x430 && c <= 0x44F && c != 0x44A && c != 0x44B && c != 0x44D) || c == 0x454 || c == 0x456 ||
            c == 0x457 || c == 0x491;
 }
+int ls_is_he(ls_char c) { return c >= 0x5D0 && c <= 0x5EA; }
 /* The Ukrainian apostrophe: ' (most layouts), ʼ (U+02BC), ’ (U+2019). */
 static int is_apos(ls_char c) { return c == 0x27 || c == 0x2BC || c == 0x2019; }
 
@@ -98,7 +99,7 @@ int ls_latin_wins(const ls_char *s, int n)
         ls_char c = s[i];
         if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))
             lat++;
-        else if ((c >= 0x400 && c <= 0x45F) || c == 0x490 || c == 0x491)
+        else if ((c >= 0x400 && c <= 0x45F) || c == 0x490 || c == 0x491 || (c >= 0x5D0 && c <= 0x5EA))
             cyr++;
     }
     return lat >= cyr;
@@ -279,7 +280,28 @@ static const char COMMON_UK[] =
     "весь вся добрий доброго дня вечора ранку вітаю зрозумів зрозуміла ясно точно звісно окей ок шо ну ага угу "
     "україна україни києва київ гривня гривні";
 
-static wset g_common_en, g_common_ru, g_onsets, g_codas, g_bad_en, g_common_uk;
+/* Hebrew: frequent words, plus short real words that the keys of common English words give in the Hebrew layout
+   (as→שד, so→דם, her→יקר…): typed in Hebrew on purpose, they are never "fixed" to English. */
+static const char COMMON_HE[] =
+    "של את לא על זה אני הוא היא אתה אתם אנחנו הם הן יש אין כן גם אבל או כי אם מה מי איך למה איפה מתי כל עם בין "
+    "אחרי לפני עוד רק כבר אז פה שם היום מחר אתמול טוב רע תודה בבקשה שלום סליחה בסדר יפה מאוד הרבה קצת עכשיו "
+    "אחד אחת שני שתי שלוש ארבע חמש הזה הזאת האלה אותו אותה אותי לי לך לו לה לנו לכם להם שלי שלך שלו שלה שלנו "
+    "שלכם שלהם בית ילד ילדה איש אישה יום שנה זמן דבר עבודה מים אוכל רוצה רוצים יודע יודעת חושב אומר אמר אמרה "
+    "עושה לעשות ללכת לבוא בוא אפשר צריך צריכה יכול יכולה נכון באמת ממש סתם אולי בטח ביי היי אחי ישראל עברית "
+    "ספר כתב שבת חג בוקר ערב לילה כמה הכל משהו מישהו שום כלום תמיד אף פעם שבוע חודש חבר חדר כסף שקל דקה מקום "
+    "דרך לחם חלב שוק טלפון מסך משתמש חשבון קטן חדש זול קשה קל חשוב שמח לכתוב לקרוא שוב לבד סרט אדום לבן שחור "
+    "עץ כלב חתול רופא מורה עובד תחת בתוך מול בגלל תל תה עוף קניות קובץ מקלדת סבבה יאללה מייל ללמוד לשחק לקנות "
+    "לתת עשיתי חושבת עושים צהריים פתרון עיתון קורה מזל ברוך "
+    "דם שד יקר שמט דובי השר דאג פאר פר הד אה חד אד בד פס נר אי צג בישר שפן דגל בדה בדד מם שא דיק";
+
+/* English words that are never turned into Hebrew: their keys give a common Hebrew word (cut→בוא, re→רק,
+   ha→יש, vi→הן), or they are chat abbreviations that look like Hebrew in the Hebrew layout. */
+static const char EN_KEEP_HE[] =
+    "cut re ha vi smh thx gtg fyi ttyl lmk hbu wyd ikr pkg ctx env cmake graph paragraph bargraph thaw spry dreamt "
+    "gtest mkv mpv crt dst chk gms tsx venv kwarg hwnd sizeof typeof nullptr jvm npx pnpm vcpkg pcre gpg pthread "
+    "gvfs atanh tanh apk xapk snapd zstd dbus gtk gpl chr erfc djpeg cjpeg ktx fsctl smb smbj smbfs";
+
+static wset g_common_en, g_common_ru, g_onsets, g_codas, g_bad_en, g_common_uk, g_common_he, g_en_keep_he;
 static wset g_exc, g_apps;
 static int g_inited;
 
@@ -346,6 +368,8 @@ static void ls_init(void)
     wset_add_words(&g_common_en, COMMON_EN);
     wset_add_words(&g_common_ru, COMMON_RU);
     wset_add_words(&g_common_uk, COMMON_UK);
+    wset_add_words(&g_common_he, COMMON_HE);
+    wset_add_words(&g_en_keep_he, EN_KEEP_HE);
     wset_add_words(&g_onsets, ONSETS);
     wset_add_words(&g_codas, CODAS);
     wset_add_words(&g_bad_en, BAD_EN);
@@ -491,6 +515,71 @@ static int uk_plausible(const ls_char *w, int n)
     return has_v;
 }
 
+/* ------------------------------------------------------------------ Hebrew rules */
+/* No vowels are written, so the rules are about letter forms: the final forms ך ם ן ף ץ stand only at the end of
+   a word, and כ מ נ פ צ never do. That alone rules out most English words typed in the Hebrew layout (i o l ; .
+   give final forms, f n p m b give the others). */
+static int he_final(ls_char c) { return c == 0x5DA || c == 0x5DD || c == 0x5DF || c == 0x5E3 || c == 0x5E5; }
+static int he_nonfinal(ls_char c) { return c == 0x5DB || c == 0x5DE || c == 0x5E0 || c == 0x5E4 || c == 0x5E6; }
+static int he_mater(ls_char c) { return c == 0x5D0 || c == 0x5D4 || c == 0x5D5 || c == 0x5D9 || c == 0x5E2; } /* אהויע */
+static int he_geresh_ok(ls_char c) { return c == 0x5D2 || c == 0x5D6 || c == 0x5E6 || c == 0x5E5 || c == 0x5EA; } /* ג ז צ ץ ת */
+static int is_geresh(ls_char c) { return c == 0x27 || c == 0x5F3 || c == 0x2019; }
+
+/* A possible Hebrew spelling: letter forms, geresh and gershayim in their places. */
+static int he_valid(const ls_char *w, int n)
+{
+    int letters = 0;
+    for (int i = 0; i < n; i++) {
+        ls_char c = w[i];
+        if (is_geresh(c)) {  /* ג' ז' צ' ת' */
+            if (i == 0 || !he_geresh_ok(w[i - 1]))
+                return 0;
+            continue;
+        }
+        if (c == CH('"') || c == 0x5F4) {  /* gershayim before the last letter: צה"ל */
+            if (i == 0 || i != n - 2)
+                return 0;
+            continue;
+        }
+        if (!ls_is_he(c))
+            return 0;
+        letters++;
+        if (i > 1 && c == w[i - 1] && c == w[i - 2])
+            return 0;
+        int at_end = i == n - 1 || (i == n - 2 && is_geresh(w[n - 1]));
+        if (he_final(c) && !at_end)
+            return 0;
+        if (i == n - 1 && he_nonfinal(c))
+            return 0;
+    }
+    return letters > 0;
+}
+
+/* Hebrew is written without vowels, so a valid spelling says little; to fix an English-layout word into Hebrew
+   it must also look like a word: three letters with one of א ה ו י ע, or more letters, no doubled letter
+   (apps, attr, ffmpeg typed in English would otherwise pass), at most five letters in a row without א ה ו י ע. */
+static int he_plausible(const ls_char *w, int n)
+{
+    if (!he_valid(w, n))
+        return 0;
+    int letters = 0, mater = 0, run = 0;
+    for (int i = 0; i < n; i++) {
+        ls_char c = w[i];
+        if (!ls_is_he(c))
+            continue;
+        letters++;
+        if (i > 0 && c == w[i - 1])
+            return 0;
+        if (he_mater(c)) {
+            mater = 1;
+            run = 0;
+        } else if (++run > 5) {
+            return 0;
+        }
+    }
+    return letters > 3 || (letters == 3 && mater);
+}
+
 /* ------------------------------------------------------------------ English rules */
 static int is_en_vowel(ls_char c)
 {
@@ -557,10 +646,10 @@ static int en_plausible_token(const ls_char *t, int n)
     return any;
 }
 
-/* cyr: 0 — latin letters, 1 — Russian, 2 — Ukrainian */
+/* cyr: 0 — latin letters, 1 — Russian, 2 — Ukrainian, 3 — Hebrew */
 static int letter_of(ls_char c, int cyr)
 {
-    return cyr == 2 ? ls_is_uk(c) : cyr ? ls_is_cyr(c) : ls_is_lat(c);
+    return cyr == 3 ? ls_is_he(c) : cyr == 2 ? ls_is_uk(c) : cyr ? ls_is_cyr(c) : ls_is_lat(c);
 }
 
 static void trim_to(const ls_char *s, int n, int cyr, int *from, int *len)
@@ -594,9 +683,9 @@ int ls_should_switch(const ls_char *en_in, int en_len, const ls_char *ru_in, int
 int ls_should_switch_lang(const ls_char *en_in, int en_len, const ls_char *ru_in, int ru_len, int cur_is_en, int lang)
 {
     ls_init();
-    const int uk = lang == LS_LANG_UK;
-    const wset *common_xx = uk ? &g_common_uk : &g_common_ru;
-    int (*plausible)(const ls_char *, int) = uk ? uk_plausible : ru_plausible;
+    const int uk = lang == LS_LANG_UK, he = lang == LS_LANG_HE;
+    const wset *common_xx = he ? &g_common_he : uk ? &g_common_uk : &g_common_ru;
+    int (*plausible)(const ls_char *, int) = he ? he_plausible : uk ? uk_plausible : ru_plausible;
     if (en_len <= 0 || ru_len <= 0 || en_len > MAXW || ru_len > MAXW)
         return 0;
     const ls_char *cur = cur_is_en ? en_in : ru_in;
@@ -625,12 +714,22 @@ int ls_should_switch_lang(const ls_char *en_in, int en_len, const ls_char *ru_in
 
     int ef, el, rf, rl;
     trim_to(en, en_len, 0, &ef, &el);
-    trim_to(ru, ru_len, uk ? 2 : 1, &rf, &rl);
+    trim_to(ru, ru_len, he ? 3 : uk ? 2 : 1, &rf, &rl);
     const ls_char *ec = en + ef, *rc = ru + rf;
 
     if (cur_is_en) {
         if (rl < 2)
             return 0;
+        if (he) {
+            for (int i = 0; i < ru_len; i++)  /* Shift in the Hebrew layout gives Latin capitals: leave such words */
+                if (ls_is_lat(ru[i]))
+                    return 0;
+            if (wset_has(&g_en_keep_he, ec, el))
+                return 0;
+            if (el > 2 && ec[el - 1] == 's' &&
+                (wset_has(&g_common_en, ec, el - 1) || wset_has(&g_en_keep_he, ec, el - 1)))  /* apps, graphs */
+                return 0;
+        }
         if (wset_has(&g_exc, ec, el) || wset_has(&g_common_en, ec, el))
             return 0;
         if (wset_has(common_xx, rc, rl))
@@ -641,6 +740,13 @@ int ls_should_switch_lang(const ls_char *en_in, int en_len, const ls_char *ru_in
         return 0;
     if (wset_has(&g_exc, rc, rl) || wset_has(common_xx, rc, rl))
         return 0;
+    if (he) {
+        /* ת ץ ף are on the , . ; keys: when the English side lost them as punctuation ("tr." from ארץ), the word
+           is fixed only if it cannot be Hebrew. */
+        if (wset_has(&g_common_en, ec, el))
+            return el == en_len ? 1 : !he_valid(rc, rl);
+        return el >= 3 && !he_valid(rc, rl) && en_plausible_word(ec, el);
+    }
     if (wset_has(&g_common_en, ec, el))
         return 1;
     return el >= 3 && !plausible(rc, rl) && en_plausible_word(ec, el);
@@ -729,6 +835,10 @@ static const char TAB_EN[] =
 static const char TAB_RU[] =
     "ёйцукенгшщзхъфывапролджэячсмитьбю.ЁЙЦУКЕНГШЩЗХЪФЫВАПРОЛДЖЭЯЧСМИТЬБЮ,\"№;:?/";
 
+/* The standard Hebrew layout (SI-1452), unshifted keys; Shift gives the Latin capitals, as in TAB_EN. */
+static const char TAB_HE[] =
+    ";/'קראטוןםפ][שדגכעיחלךף,זסבהנמצתץ.~QWERTYUIOP{}ASDFGHJKL:\"ZXCVBNM<>?@#$^&|";
+
 /* The standard Ukrainian layout: і ї є in place of ы ъ э, the apostrophe on the ё key. */
 static const char TAB_UK[] =
     "'йцукенгшщзхїфівапролджєячсмитьбю.ʼЙЦУКЕНГШЩЗХЇФІВАПРОЛДЖЄЯЧСМИТЬБЮ,\"№;:?/";
@@ -755,16 +865,27 @@ static const tcase UK_CASES[] = {
     {"щоб", 0, 0}, {"з'їзд", 0, 0},
 };
 
-static int tab_convert(const ls_char *s, int n, ls_char *out, int to_ru, int uk)
+/* Hebrew: typed word, layout, expected decision. */
+static const tcase HE_CASES[] = {
+    {"akuo", 1, 1}, {"tbh", 1, 1}, {",usv", 1, 1}, {"nv", 1, 1}, {"vhuo", 1, 1}, {"gfahu", 1, 1}, {"njac", 1, 1},
+    {"hello", 1, 0}, {"test", 1, 0}, {"start", 1, 0}, {"cut", 1, 0}, {"the", 1, 0}, {"file.txt", 1, 0},
+    {"strength", 1, 0}, {"do", 1, 0},
+    {"יקךךם", 0, 1}, {"איק", 0, 1}, {"ןא", 0, 1}, {"'םרךג", 0, 1}, {"שלום", 0, 0}, {"דם", 0, 0}, {"יקר", 0, 0},
+    {"מחשב", 0, 0}, {"תודה", 0, 0}, {"שד", 0, 0}, {"ג'ירפה", 0, 0}, {"ארץ", 0, 0}, {"שקל", 0, 0}, {"בשר", 0, 0},
+    {"גשם", 0, 0}, {"ןאת", 0, 1}, {"apps", 1, 0}, {"attr", 1, 0},
+};
+
+static int tab_convert(const ls_char *s, int n, ls_char *out, int to_ru, int lang)
 {
-    static ls_char en[96], ru[96], ukr[96];
+    static ls_char en[96], ru[96], ukr[96], heb[96];
     static int len;
     if (!len) {
         len = ls_from_utf8(TAB_EN, strlen(TAB_EN), en, 96);
         ls_from_utf8(TAB_RU, strlen(TAB_RU), ru, 96);
         ls_from_utf8(TAB_UK, strlen(TAB_UK), ukr, 96);
+        ls_from_utf8(TAB_HE, strlen(TAB_HE), heb, 96);
     }
-    const ls_char *xx = uk ? ukr : ru;
+    const ls_char *xx = lang == LS_LANG_HE ? heb : lang == LS_LANG_UK ? ukr : ru;
     memcpy(out, s, (size_t)n * sizeof(ls_char));
     ls_map_text(out, n, to_ru ? en : xx, to_ru ? xx : en, len);
     return n;
@@ -774,15 +895,15 @@ int ls_selftest(char *report, int cap)
 {
     int fails = 0, k = 0;
     report[0] = 0;
-    const size_t n_ru = sizeof CASES / sizeof CASES[0], n_uk = sizeof UK_CASES / sizeof UK_CASES[0];
-    for (size_t i = 0; i < n_ru + n_uk; i++) {
-        const int uk = i >= n_ru;
-        const tcase *t = uk ? &UK_CASES[i - n_ru] : &CASES[i];
-        const int lang = uk ? LS_LANG_UK : LS_LANG_RU;
+    const size_t n_ru = sizeof CASES / sizeof CASES[0], n_uk = sizeof UK_CASES / sizeof UK_CASES[0],
+                 n_he = sizeof HE_CASES / sizeof HE_CASES[0];
+    for (size_t i = 0; i < n_ru + n_uk + n_he; i++) {
+        const int lang = i >= n_ru + n_uk ? LS_LANG_HE : i >= n_ru ? LS_LANG_UK : LS_LANG_RU;
+        const tcase *t = lang == LS_LANG_HE ? &HE_CASES[i - n_ru - n_uk] : lang == LS_LANG_UK ? &UK_CASES[i - n_ru] : &CASES[i];
         ls_char typed[MAXW], alt[MAXW];
         char alt8[MAXW * 3];
         int n = ls_from_utf8(t->typed, strlen(t->typed), typed, MAXW);
-        tab_convert(typed, n, alt, t->cur_is_en, uk);
+        tab_convert(typed, n, alt, t->cur_is_en, lang);
         int got = t->cur_is_en ? ls_should_switch_lang(typed, n, alt, n, 1, lang)
                                : ls_should_switch_lang(alt, n, typed, n, 0, lang);
         alt8[ls_to_utf8(alt, n, alt8, (int)sizeof alt8 - 1)] = 0;
@@ -790,7 +911,7 @@ int ls_selftest(char *report, int cap)
             fails++;
         if (k < cap - 1)
             k += snprintf(report + k, (size_t)(cap - k), "%s %s %-12s -> %-14s %s\n", got == t->expect ? "ok  " : "FAIL",
-                          uk ? "uk" : "ru", t->typed, alt8, got ? "switch" : "keep");
+                          lang == LS_LANG_HE ? "he" : lang == LS_LANG_UK ? "uk" : "ru", t->typed, alt8, got ? "switch" : "keep");
     }
     return fails;
 }
