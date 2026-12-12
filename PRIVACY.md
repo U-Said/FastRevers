@@ -2,7 +2,7 @@
 
 **Русский** · [English](#privacy-policy)
 
-Редакция от 11 декабря 2026 г., для FastRevers 2.2 и расширения FastRevers для браузеров 1.0 (раздел [«Расширение для браузеров»](#расширение-для-браузеров)). До версии 2.2 программа называлась LiteSwitcher, до 2.1 — LS. Прежние редакции — в истории этого файла в git.
+Редакция от 12 декабря 2026 г., для FastRevers 2.4 и расширения FastRevers для браузеров 1.0 (раздел [«Расширение для браузеров»](#расширение-для-браузеров)). До версии 2.2 программа называлась LiteSwitcher, до 2.1 — LS. Прежние редакции — в истории этого файла в git.
 
 ## Кто отвечает
 
@@ -23,9 +23,13 @@ FastRevers — бесплатная программа с открытым ко�
 
 ## Чего в программе нет
 
-Сетевого кода, телеметрии, аналитики, рекламы, автообновлений и учётных записей. FastRevers ничего не отправляет ни автору, ни кому-либо ещё. Браузер открывается только пунктами меню «Конфиденциальность…» (эта страница) и «[Поддержать проект (lava.top)…](https://app.lava.top/4179967925)».
+Телеметрии, аналитики, рекламы и учётных записей. FastRevers не отправляет ни автору, ни кому-либо ещё ни нажатий, ни текста, ни настроек, ни исключений. В сеть программа обращается только для проверки новой версии, и только если вы это разрешили (раздел [«Проверка новой версии»](#проверка-новой-версии)). Браузер открывается только пунктами меню «Конфиденциальность…» (эта страница) и «[Поддержать проект (lava.top)…](https://app.lava.top/4179967925)».
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+## Проверка новой версии
+
+Если вы разрешили проверку (в окне при первом запуске или в меню «Проверять обновления»), FastRevers раз в 12 часов скачивает с fastrevers.com небольшой файл с номером последней версии. В запросе нет ни нажатий, ни текста, ни настроек, ни идентификаторов: сайт получает только ваш IP-адрес и то, что запрос пришёл от FastRevers. Сайт обслуживает Cloudflare (см. «Сайт fastrevers.com»); автор видит только общее число запросов. Если вышла новая версия, FastRevers сообщает об этом. По нажатию «Обновить» он скачивает новую версию с github.com (её получает GitHub по своей политике) и проверяет её контрольную сумму. Если вы ставили FastRevers через winget, Scoop или Homebrew, он показывает команду обновления. Выключить проверку можно в меню, снять галочку «Проверять обновления». Версия из Microsoft Store сама в сеть не обращается: её обновляет Store.
 
 ## Поля паролей
 
@@ -33,7 +37,7 @@ This program will not transfer any information to other networked systems unless
 
 ## Сторонние сервисы
 
-- **GitHub** — скачивание программы и Issues. Действует [политика конфиденциальности GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
+- **GitHub** — скачивание программы и обновлений, Issues. Действует [политика конфиденциальности GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 - **lava.top** — добровольный донат по пункту «[Поддержать проект (lava.top)…](https://app.lava.top/4179967925)». Платёж принимает платформа lava.top (LAVALANE LTD, Кипр). Данные плательщика обрабатывают она и её платёжные провайдеры по своим правилам: <https://lava.top/docs/terms>.
 - **Магазины расширений** — Chrome Web Store (Google), Microsoft Edge Add-ons (Microsoft), Firefox Add-ons (Mozilla) и Opera add-ons (Opera). Через них расширение устанавливается и обновляется; они обрабатывают данные по своим политикам. В их панелях автор видит только общие цифры: число установок и пользователей и их разбивку (например, по странам, языкам или версиям), а также отзывы, которые пользователи публикуют сами. Сведений об отдельных пользователях у автора нет.
 
@@ -91,7 +95,7 @@ This program will not transfer any information to other networked systems unless
 
 [Русский](#конфиденциальность-fastrevers) · **English**
 
-Version of 11 December 2026, for FastRevers 2.2 and the FastRevers browser extension 1.0 (see [Browser extension](#browser-extension)). Before version 2.2 the app was called LiteSwitcher, and LS before 2.1. Earlier versions are in this file's git history.
+Version of 12 December 2026, for FastRevers 2.4 and the FastRevers browser extension 1.0 (see [Browser extension](#browser-extension)). Before version 2.2 the app was called LiteSwitcher, and LS before 2.1. Earlier versions are in this file's git history.
 
 ## Who is responsible
 
@@ -112,9 +116,13 @@ FastRevers is free, open-source software (MIT License) by [U-Said](https://githu
 
 ## What the app does not have
 
-No network code, telemetry, analytics, ads, automatic updates or accounts. FastRevers sends nothing to its author or anyone else. A browser opens only from the menu items “Privacy…” (this page) and “[Support the project (lava.top)…](https://app.lava.top/4179967925)”.
+No telemetry, analytics, ads or accounts. FastRevers sends nothing you type, no settings and no exceptions to its author or anyone else. It goes online only to check for a new version, and only if you allowed it (section [“Checking for a new version”](#checking-for-a-new-version)). A browser opens only from the menu items “Privacy…” (this page) and “[Support the project (lava.top)…](https://app.lava.top/4179967925)”.
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+## Checking for a new version
+
+If you allowed it (in the window at first start or with “Check for updates” in the menu), every 12 hours FastRevers downloads a small file with the latest version number from fastrevers.com. The request contains no keystrokes, text, settings or identifiers: the website receives only your IP address and the fact that the request comes from FastRevers. The website is served by Cloudflare (see “Website fastrevers.com”); the author sees only the total number of requests. If a new version is out, FastRevers tells you. When you press “Update”, it downloads the new version from github.com (GitHub receives the download under its own policy) and verifies its checksum. If you installed FastRevers with winget, Scoop or Homebrew, it shows the update command instead. To turn checking off, untick “Check for updates” in the menu. The Microsoft Store version does not go online itself: the Store updates it.
 
 ## Password fields
 
@@ -122,7 +130,7 @@ On Windows FastRevers skips classic password boxes. It cannot detect password fi
 
 ## Third-party services
 
-- **GitHub**: downloads and Issues, under [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
+- **GitHub**: downloads of the app and its updates, and Issues, under [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 - **lava.top**: voluntary donations from “[Support the project (lava.top)…](https://app.lava.top/4179967925)”. The payment is accepted by the lava.top platform (LAVALANE LTD, Cyprus); payer data is processed by it and its payment providers under their own terms: <https://lava.top/docs/terms>.
 - **Extension stores**: Chrome Web Store (Google), Microsoft Edge Add-ons (Microsoft), Firefox Add-ons (Mozilla) and Opera add-ons (Opera). They install and update the extension and handle data under their own policies. In their dashboards the author sees only totals: installs and users and their breakdown (for example by country, language or version), plus reviews that users publish themselves; nothing about individual users.
 

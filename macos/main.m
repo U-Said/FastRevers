@@ -5,6 +5,7 @@
 #import <Cocoa/Cocoa.h>
 #import <Carbon/Carbon.h>
 #import <ApplicationServices/ApplicationServices.h>
+#import <CommonCrypto/CommonDigest.h>
 
 #include "ls_core.h"
 
@@ -640,21 +641,256 @@ static void AdoptOldLogin(void)
 }
 
 // ------------------------------------------------------------------ the app
+// ------------------------------------------------------------------ update check
+// Owner's rule (12.12.2026): a check for a new version at least every 12 hours and an update in one click.
+// The check runs only after the user said yes (window at first start, or the menu): a plain GET of
+// fastrevers.com/version.json with the User-Agent "FastRevers", no cookies, nothing typed, no identifiers.
+// The update itself comes from github.com and is checked against the SHA-256 in version.json.
+static NSString *const kVersionURL = @"https://fastrevers.com/version.json";
+static NSString *const kReleaseBase = @"https://github.com/U-Said/FastRevers/releases/download/";
+static NSString *const kZipName = @"FastRevers-macOS.zip";
+static const NSTimeInterval kUpdateEvery = 12 * 3600, kUpdateNotBefore = 120;
+static NSString *g_updLatest;        // newer version found, nil if none
+static NSDictionary *g_updFiles;     // file name -> SHA-256, from the same version.json
+static BOOL g_updBusy;
+static NSDate *g_started;
+
+static NSURLSession *UpdateSession(void)
+{
+    static NSURLSession *s;
+    if (!s) {
+        NSURLSessionConfiguration *c = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+        c.HTTPAdditionalHeaders = @{@"User-Agent" : @"FastRevers"};  // the name only: no version, no system
+        c.HTTPCookieAcceptPolicy = NSHTTPCookieAcceptPolicyNever;
+        c.HTTPShouldSetCookies = NO;
+        c.URLCache = nil;
+        c.timeoutIntervalForRequest = 30;
+        s = [NSURLSession sessionWithConfiguration:c];
+    }
+    return s;
+}
+
+static int CompareVersions(NSString *a, NSString *b)
+{
+    return (int)[a compare:b options:NSNumericSearch];
+}
+
+static NSString *Sha256(NSString *path)
+{
+    NSData *d = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:nil];
+    if (!d) return nil;
+    unsigned char out[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(d.bytes, (CC_LONG)d.length, out);
+    NSMutableString *hex = [NSMutableString string];
+    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [hex appendFormat:@"%02x", out[i]];
+    return hex;
+}
+
+// Installed with Homebrew: brew keeps track of the version, so only its command is shown.
+static BOOL FromHomebrew(void)
+{
+    NSFileManager *fm = NSFileManager.defaultManager;
+    return [fm fileExistsAtPath:@"/opt/homebrew/Caskroom/fastrevers"] || [fm fileExistsAtPath:@"/usr/local/Caskroom/fastrevers"];
+}
+
+static void OpenReleases(void)
+{
+    [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"https://github.com/U-Said/FastRevers/releases/latest"]];
+}
+
+static void UpdateFailed(NSString *why)
+{
+    [NSApp activateIgnoringOtherApps:YES];
+    NSAlert *a = [NSAlert new];
+    a.messageText = L(@"FastRevers не обновился", @"FastRevers was not updated");
+    a.informativeText = [why stringByAppendingString:L(@"\n\nМожно скачать новую версию со страницы выпусков на GitHub.",
+                                                       @"\n\nYou can download the new version from the releases page on GitHub.")];
+    [a addButtonWithTitle:L(@"Открыть страницу", @"Open the page")];
+    [a addButtonWithTitle:L(@"Закрыть", @"Close")];
+    if ([a runModal] == NSAlertFirstButtonReturn) OpenReleases();
+}
+
+// Replaces the running app with the new one and starts it; this copy quits. The new copy waits for it.
+static void Replace(NSString *freshApp)
+{
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSString *app = NSBundle.mainBundle.bundlePath;
+    NSString *old = [app stringByAppendingString:@".old"];
+    [fm removeItemAtPath:old error:nil];
+    if (![fm moveItemAtPath:app toPath:old error:nil]) {
+        UpdateFailed(L(@"Нет прав на запись в папку программы.", @"The app folder is not writable."));
+        return;
+    }
+    if (![fm moveItemAtPath:freshApp toPath:app error:nil]) {
+        [fm moveItemAtPath:old toPath:app error:nil];
+        UpdateFailed(L(@"Не удалось заменить программу.", @"Could not replace the app."));
+        return;
+    }
+    [fm removeItemAtPath:old error:nil];  // the running code stays mapped; the files are no longer needed
+    NSTask *t = [NSTask new];
+    t.launchPath = @"/usr/bin/open";
+    t.arguments = @[ @"-n", app, @"--args", @"--after-update",
+                     [NSString stringWithFormat:@"%d", NSProcessInfo.processInfo.processIdentifier] ];
+    @try {
+        [t launch];
+    } @catch (NSException *e) {
+        UpdateFailed(L(@"Не удалось запустить новую версию.", @"Could not start the new version."));
+        return;
+    }
+    [NSApp terminate:nil];
+}
+
+static void InstallUpdate(void)
+{
+    if (!g_updLatest || g_updBusy) return;
+    if (FromHomebrew()) {
+        [NSApp activateIgnoringOtherApps:YES];
+        NSAlert *a = [NSAlert new];
+        a.messageText = [NSString stringWithFormat:L(@"Вышла FastRevers %@", @"FastRevers %@ is out"), g_updLatest];
+        a.informativeText = L(@"FastRevers установлен через Homebrew. Обновите его командой:\n\nbrew upgrade --cask fastrevers",
+                              @"FastRevers was installed with Homebrew. Update it with this command:\n\nbrew upgrade --cask fastrevers");
+        [a addButtonWithTitle:L(@"Скопировать команду", @"Copy the command")];
+        [a addButtonWithTitle:L(@"Закрыть", @"Close")];
+        if ([a runModal] == NSAlertFirstButtonReturn) {
+            [NSPasteboard.generalPasteboard clearContents];
+            [NSPasteboard.generalPasteboard setString:@"brew upgrade --cask fastrevers" forType:NSPasteboardTypeString];
+        }
+        return;
+    }
+    NSString *want = [g_updFiles[kZipName] lowercaseString];
+    if (want.length != 64) {
+        UpdateFailed(L(@"В сведениях о версии нет контрольной суммы.", @"The version info has no checksum."));
+        return;
+    }
+    g_updBusy = YES;
+    NSString *version = g_updLatest;
+    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"%@v%@/%@", kReleaseBase, version, kZipName]];
+    [[UpdateSession() downloadTaskWithURL:url
+                        completionHandler:^(NSURL *file, NSURLResponse *resp, NSError *err) {
+                            NSString *error = nil, *fresh = nil;
+                            NSFileManager *fm = NSFileManager.defaultManager;
+                            NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"FastRevers-update"];
+                            [fm removeItemAtPath:dir error:nil];
+                            [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+                            NSString *zip = [dir stringByAppendingPathComponent:kZipName];
+                            if (err || !file || ((NSHTTPURLResponse *)resp).statusCode != 200 ||
+                                ![fm moveItemAtPath:file.path toPath:zip error:nil])
+                                error = L(@"Не удалось скачать архив с github.com.", @"Could not download the archive from github.com.");
+                            else if (![Sha256(zip) isEqualToString:want])
+                                error = L(@"Контрольная сумма скачанного архива не совпала.", @"The checksum of the download does not match.");
+                            else {
+                                NSTask *t = [NSTask new];
+                                t.launchPath = @"/usr/bin/ditto";
+                                t.arguments = @[ @"-x", @"-k", zip, dir ];
+                                @try {
+                                    [t launch];
+                                    [t waitUntilExit];
+                                } @catch (NSException *e) {
+                                }
+                                fresh = [dir stringByAppendingPathComponent:@"FastRevers.app"];
+                                if (t.terminationStatus != 0 || ![fm fileExistsAtPath:fresh])
+                                    error = L(@"Не удалось распаковать архив.", @"Could not unpack the archive.");
+                            }
+                            dispatch_async(dispatch_get_main_queue(), ^{
+                                g_updBusy = NO;
+                                if (error) UpdateFailed(error);
+                                else Replace(fresh);
+                            });
+                        }] resume];
+}
+
+static void OfferUpdate(void)
+{
+    [NSApp activateIgnoringOtherApps:YES];
+    NSAlert *a = [NSAlert new];
+    a.messageText = [NSString stringWithFormat:L(@"Вышла FastRevers %@", @"FastRevers %@ is out"), g_updLatest];
+    a.informativeText = [NSString stringWithFormat:L(@"У вас версия %s. После обновления macOS может снова попросить "
+                                                     @"«Универсальный доступ» для FastRevers.",
+                                                     @"You have version %s. After the update macOS may ask again for "
+                                                     @"Accessibility access for FastRevers."),
+                                                   LS_VERSION];
+    [a addButtonWithTitle:L(@"Обновить", @"Update")];
+    [a addButtonWithTitle:L(@"Позже", @"Later")];
+    if ([a runModal] == NSAlertFirstButtonReturn) InstallUpdate();
+}
+
+static void CheckForUpdate(BOOL manual)
+{
+    if (g_updBusy) return;
+    g_updBusy = YES;
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    [ud setDouble:NSDate.date.timeIntervalSince1970 forKey:@"updateLast"];
+    [[UpdateSession() dataTaskWithURL:[NSURL URLWithString:kVersionURL]
+                    completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+                        NSDictionary *j = nil;
+                        if (!err && data && ((NSHTTPURLResponse *)resp).statusCode == 200 && data.length < 65536) {
+                            id o = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+                            if ([o isKindOfClass:NSDictionary.class]) j = o;
+                        }
+                        dispatch_async(dispatch_get_main_queue(), ^{
+                            g_updBusy = NO;
+                            NSString *v = [j[@"version"] isKindOfClass:NSString.class] ? j[@"version"] : nil;
+                            if (v && CompareVersions(v, @LS_VERSION) > 0) {
+                                g_updLatest = v;
+                                g_updFiles = [j[@"files"] isKindOfClass:NSDictionary.class] ? j[@"files"] : nil;
+                                if (manual || ![[ud stringForKey:@"updateShown"] isEqualToString:v]) {
+                                    [ud setObject:v forKey:@"updateShown"];  // once per version without asking
+                                    OfferUpdate();
+                                }
+                            } else if (manual) {
+                                ShowAlert(v ? L(@"Обновлений нет", @"No updates") : L(@"Не удалось проверить обновления", @"Could not check for updates"),
+                                          v ? [NSString stringWithFormat:L(@"У вас последняя версия FastRevers %s.", @"You have the latest version, FastRevers %s."), LS_VERSION]
+                                            : L(@"Нет связи с fastrevers.com. Попробуйте позже.", @"fastrevers.com could not be reached. Try again later."));
+                            }
+                        });
+                    }] resume];
+}
+
+static void UpdateTick(void)
+{
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    if (![ud boolForKey:@"updateCheck"] || g_updBusy || -g_started.timeIntervalSinceNow < kUpdateNotBefore) return;
+    double last = [ud doubleForKey:@"updateLast"], now = NSDate.date.timeIntervalSince1970;
+    if (now - last >= kUpdateEvery || now < last) CheckForUpdate(NO);
+}
+
+static void AskUpdateConsent(void)
+{
+    [NSApp activateIgnoringOtherApps:YES];
+    NSAlert *a = [NSAlert new];
+    a.messageText = L(@"Проверять новые версии FastRevers?", @"Check for new versions of FastRevers?");
+    a.informativeText = L(@"Раз в 12 часов программа будет узнавать на fastrevers.com номер последней версии. Набранный "
+                          @"текст, настройки и исключения никуда не отправляются. Изменить можно в меню.",
+                          @"Every 12 hours FastRevers will look up the latest version number on fastrevers.com. Nothing you "
+                          @"type, no settings and no exceptions are sent. You can change this in the menu.");
+    [a addButtonWithTitle:L(@"Проверять", @"Check")];
+    [a addButtonWithTitle:L(@"Не сейчас", @"Not now")];
+    [NSUserDefaults.standardUserDefaults setBool:[a runModal] == NSAlertFirstButtonReturn forKey:@"updateCheck"];
+}
+
 @interface LSDelegate : NSObject <NSApplicationDelegate, NSMenuDelegate>
 @end
 
 @implementation LSDelegate {
     NSStatusItem *_item;
-    NSTimer *_trustTimer, *_excTimer;
+    NSTimer *_trustTimer, *_excTimer, *_updTimer;
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)note
 {
     (void)note;
     NSString *bundleID = NSBundle.mainBundle.bundleIdentifier;
-    pid_t me = NSProcessInfo.processInfo.processIdentifier;
+    pid_t me = NSProcessInfo.processInfo.processIdentifier, previous = 0;
+    NSArray *args = NSProcessInfo.processInfo.arguments;
+    NSUInteger au = [args indexOfObject:@"--after-update"];
+    if (au != NSNotFound && au + 1 < args.count) previous = (pid_t)[args[au + 1] intValue];  // the copy that updated us
     for (NSRunningApplication *other in [NSRunningApplication runningApplicationsWithBundleIdentifier:bundleID ?: @""]) {
         if (other.processIdentifier == me) continue;
+        if (previous && other.processIdentifier == previous) {
+            for (int i = 0; i < 150 && !other.terminated; i++)
+                [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+            continue;
+        }
         if (!IsOldApp(other.bundleURL.lastPathComponent)) {
             [NSApp terminate:nil];  // already running
             return;
@@ -736,6 +972,18 @@ static void AdoptOldLogin(void)
         [ud setBool:YES forKey:@"accessExplained"];
     }
     [self startWhenTrusted:YES];
+
+    g_started = NSDate.date;
+    if (previous)
+        ShowAlert(L(@"FastRevers обновлён", @"FastRevers is updated"),
+                  [NSString stringWithFormat:L(@"Установлена версия %s.", @"Version %s is installed."), LS_VERSION]);
+    if (![ud objectForKey:@"updateCheck"]) AskUpdateConsent();  // once; nothing goes online before the answer
+    _updTimer = [NSTimer scheduledTimerWithTimeInterval:120
+                                                repeats:YES
+                                                  block:^(NSTimer *t) {
+                                                      (void)t;
+                                                      UpdateTick();
+                                                  }];
 }
 
 - (void)warnAboutHammerspoon
@@ -796,6 +1044,11 @@ static void AdoptOldLogin(void)
 - (void)menuNeedsUpdate:(NSMenu *)m
 {
     [m removeAllItems];
+    if (g_updLatest) {
+        [self add:m title:[NSString stringWithFormat:L(@"Обновить до %@…", @"Update to %@…"), g_updLatest]
+            action:@selector(installUpdate:) on:NO];
+        [m addItem:NSMenuItem.separatorItem];
+    }
     if (!g_tap) {
         [self add:m title:L(@"Разрешить доступ в «Универсальном доступе»…", @"Allow Accessibility access…")
             action:@selector(openAccessibility:) on:NO];
@@ -806,6 +1059,10 @@ static void AdoptOldLogin(void)
     [self add:m title:L(@"Запускать при входе в систему", @"Open at login") action:@selector(toggleLogin:) on:LoginEnabled()];
     [self add:m title:L(@"Исключения…", @"Exceptions…") action:@selector(openExceptions:) on:NO];
     [self add:m title:L(@"Перечитать исключения", @"Reload exceptions") action:@selector(reloadExceptions:) on:NO];
+    [m addItem:NSMenuItem.separatorItem];
+    [self add:m title:L(@"Проверять обновления", @"Check for updates") action:@selector(toggleUpdates:)
+           on:[NSUserDefaults.standardUserDefaults boolForKey:@"updateCheck"]];
+    [self add:m title:L(@"Проверить сейчас", @"Check now") action:@selector(checkNow:) on:NO];
     [m addItem:NSMenuItem.separatorItem];
     [self add:m title:L(@"Конфиденциальность…", @"Privacy…") action:@selector(openPrivacy:) on:NO];
     [self add:m title:L(@"Поддержать проект (lava.top)…", @"Support the project (lava.top)…") action:@selector(openDonate:) on:NO];
@@ -820,6 +1077,25 @@ static void AdoptOldLogin(void)
     (void)sender;
     g_optAuto = !g_optAuto;
     [NSUserDefaults.standardUserDefaults setBool:g_optAuto forKey:@"auto"];
+}
+
+- (void)toggleUpdates:(id)sender
+{
+    (void)sender;
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    [ud setBool:![ud boolForKey:@"updateCheck"] forKey:@"updateCheck"];
+}
+
+- (void)checkNow:(id)sender
+{
+    (void)sender;
+    CheckForUpdate(YES);
+}
+
+- (void)installUpdate:(id)sender
+{
+    (void)sender;
+    InstallUpdate();
 }
 
 - (void)toggleShift:(id)sender

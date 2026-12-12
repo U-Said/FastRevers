@@ -15,12 +15,14 @@
 #include <wrl/wrappers/corewrappers.h>
 
 #include <algorithm>
+#include <ctime>
 #include <deque>
 #include <string>
 #include <vector>
 
 #include "ls_core.h"
 #include "resource.h"
+#include "update.h"
 
 namespace {
 
@@ -28,8 +30,13 @@ constexpr ULONG_PTR kMagic = 0x4C53;   // marks our own SendInput events so the 
 constexpr DWORD kTapMaxHold = 400;     // ms: a longer Shift press is not a tap
 constexpr DWORD kDoubleTapGap = 400;   // ms between the two taps of a double Shift
 constexpr WORD kLangEn = LANG_ENGLISH, kLangRu = LANG_RUSSIAN, kLangUk = LANG_UKRAINIAN;
+#ifndef LS_TEST_UPDATE
 const wchar_t kWndClass[] = L"LS_LiteSwitcher";        // the same in every version since 2.0: one copy of any
 const wchar_t kMutex[] = L"Local\\LS_LiteSwitcher";     // of them runs, and an older one is found and closed
+#else  // local update test build (/DLS_TEST_UPDATE): runs next to the real FastRevers, with no keyboard hook
+const wchar_t kWndClass[] = L"FR_UpdateTest";
+const wchar_t kMutex[] = L"Local\\FR_UpdateTest";
+#endif
 const wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const wchar_t kApprovedKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
 const wchar_t kRunName[] = L"FastRevers";
@@ -47,9 +54,12 @@ const OldName kOldNames[] = {
 const char kTerminals[] =
     "windowsterminal cmd powershell pwsh conhost openconsole putty kitty mintty alacritty wezterm-gui mobaxterm tabby hyper";
 
-enum : UINT { WM_TRAY = WM_APP + 1, WM_LS_RUN, WM_LS_HELLO };
-enum : UINT { IDM_AUTO = 100, IDM_SHIFT, IDM_STARTUP, IDM_EXCEPTIONS, IDM_RELOAD, IDM_EXIT, IDM_DONATE, IDM_PRIVACY };
-constexpr UINT_PTR kTimerExceptions = 1;
+enum : UINT { WM_TRAY = WM_APP + 1, WM_LS_RUN, WM_LS_HELLO, WM_LS_CHECKED, WM_LS_DOWNLOADED };
+enum : UINT { IDM_AUTO = 100, IDM_SHIFT, IDM_STARTUP, IDM_EXCEPTIONS, IDM_RELOAD, IDM_EXIT, IDM_DONATE, IDM_PRIVACY,
+              IDM_UPD_CHECK, IDM_UPD_NOW, IDM_UPD_INSTALL };
+constexpr UINT_PTR kTimerExceptions = 1, kTimerUpdate = 2, kTimerConsent = 3;
+constexpr long long kUpdateEvery = 12 * 3600;  // seconds between checks (the owner's rule: at least every 12 h)
+constexpr ULONGLONG kUpdateNotBefore = 2 * 60 * 1000;  // ms after start: the check never runs at startup
 
 struct Key {
     WORD vk, sc;
@@ -825,6 +835,7 @@ LRESULT CALLBACK MouseProc(int code, WPARAM wp, LPARAM lp)
 std::wstring Quoted(const std::wstring &s) { return L"\"" + s + L"\""; }
 
 void Balloon(const wchar_t *title, const wchar_t *text);
+bool g_balloonUpdate = false;  // the balloon on screen offers an update: a click on it installs it
 
 // The Store package cannot use the Run key (its registry writes stay inside the package): it starts with
 // Windows through its startup task. The WinRT calls run on a helper thread in the multithreaded apartment,
@@ -1040,6 +1051,325 @@ void WarnScriptVersion()
     MessageBoxW(nullptr, text.c_str(), L"FastRevers", MB_ICONWARNING | MB_SETFOREGROUND);
 }
 
+// ------------------------------------------------------------------ update check
+// Owner's rule (12.12.2026): every copy checks for a new version at least every 12 hours and updates in one
+// click. SignPath's condition for free code signing: the program goes online only if the user asked for it,
+// so the check runs only after the user said yes in the window at first start (or ticked it in the menu).
+// The request is a plain GET of fastrevers.com/version.json with the User-Agent "FastRevers": nothing typed,
+// no settings, no identifiers. The Store package does not check: the Store updates it.
+enum class Channel { Portable, Scoop, Winget, Store };
+
+Channel GetChannel()
+{
+    if (g_packaged) return Channel::Store;
+    std::wstring e = g_exe;
+    for (auto &c : e) c = (wchar_t)towlower(c);
+    if (e.find(L"\\scoop\\apps\\fastrevers\\") != std::wstring::npos) return Channel::Scoop;
+    if (e.find(L"\\microsoft\\winget\\packages\\") != std::wstring::npos) return Channel::Winget;
+    return Channel::Portable;
+}
+
+#if defined(_M_ARM64)
+const char kZipName[] = "FastRevers-Windows-arm64.zip";
+#else
+const char kZipName[] = "FastRevers-Windows.zip";
+#endif
+
+#ifdef LS_TEST_UPDATE
+std::wstring TestEnv(const wchar_t *name)
+{
+    wchar_t buf[1024];
+    DWORD n = GetEnvironmentVariableW(name, buf, 1024);
+    return n && n < 1024 ? std::wstring(buf, n) : std::wstring();
+}
+std::string CurrentVersion()
+{
+    std::wstring v = TestEnv(L"FR_FAKE_VERSION");
+    std::string out = LS_VERSION;
+    if (!v.empty()) {
+        out.clear();
+        for (wchar_t c : v) out += (char)c;  // ASCII digits and dots
+    }
+    return out;
+}
+#else
+std::string CurrentVersion() { return LS_VERSION; }
+#endif
+
+int g_updOn = -1;            // -1: not asked yet, 0: off, 1: on
+long long g_updLast = 0;     // time of the last check (seconds since 1970)
+std::string g_updLatest;     // newer version found, empty if none
+std::string g_updJson;       // version.json it came from (holds the SHA-256 of the archives)
+bool g_updBusy = false;      // a check or a download is running
+bool g_justUpdated = false;  // started by the previous version after it replaced itself
+ULONGLONG g_startTick = 0;
+
+std::wstring Wide(const std::string &s) { return std::wstring(s.begin(), s.end()); }  // ASCII only
+
+void LoadUpdateOptions()
+{
+    g_updOn = (int)GetPrivateProfileIntW(L"Update", L"Check", -1, g_ini.c_str());
+    if (g_updOn > 1) g_updOn = 1;
+    wchar_t buf[32];
+    GetPrivateProfileStringW(L"Update", L"Last", L"0", buf, 32, g_ini.c_str());
+    g_updLast = _wtoi64(buf);
+}
+
+void SaveUpdateOptions()
+{
+    WritePrivateProfileStringW(L"Update", L"Check", g_updOn > 0 ? L"1" : L"0", g_ini.c_str());
+    WritePrivateProfileStringW(L"Update", L"Last", std::to_wstring(g_updLast).c_str(), g_ini.c_str());
+}
+
+// A window with our own buttons; returns the id of the button pressed.
+int Ask(const wchar_t *title, const wchar_t *text, const TASKDIALOG_BUTTON *buttons, UINT count, int def)
+{
+    TASKDIALOGCONFIG c{sizeof(c)};
+    c.hwndParent = nullptr;
+    c.hInstance = g_inst;
+    c.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW;
+    c.pszWindowTitle = L"FastRevers";
+    c.pszMainIcon = MAKEINTRESOURCEW(IDI_LS);
+    c.pszMainInstruction = title;
+    c.pszContent = text;
+    c.cButtons = count;
+    c.pButtons = buttons;
+    c.nDefaultButton = def;
+    int pressed = IDCANCEL;
+    if (FAILED(TaskDialogIndirect(&c, &pressed, nullptr, nullptr))) return IDCANCEL;
+    return pressed;
+}
+
+void AskConsent()
+{
+    const TASKDIALOG_BUTTON b[] = {{IDYES, T(L"Проверять", L"Check")}, {IDNO, T(L"Не сейчас", L"Not now")}};
+    int r = Ask(T(L"Проверять новые версии FastRevers?", L"Check for new versions of FastRevers?"),
+                T(L"Раз в 12 часов программа будет узнавать на fastrevers.com номер последней версии. Набранный "
+                  L"текст, настройки и исключения никуда не отправляются. Изменить можно в меню.",
+                  L"Every 12 hours FastRevers will look up the latest version number on fastrevers.com. Nothing you "
+                  L"type, no settings and no exceptions are sent. You can change this in the menu."),
+                b, 2, IDYES);
+    g_updOn = r == IDYES ? 1 : 0;
+    SaveUpdateOptions();
+}
+
+struct CheckJob {
+    bool manual, ok;
+    std::string json;
+};
+
+DWORD WINAPI CheckThread(void *param)
+{
+    auto *job = (CheckJob *)param;
+#ifdef LS_TEST_UPDATE
+    if (!TestEnv(L"FR_UPDATE_JSON").empty()) {
+        job->ok = ReadAll(TestEnv(L"FR_UPDATE_JSON"), job->json);
+        PostMessageW(g_wnd, WM_LS_CHECKED, 0, (LPARAM)job);
+        return 0;
+    }
+#endif
+    job->ok = upd::Get(upd::kVersionUrl, job->json, 64 * 1024);
+    if (!PostMessageW(g_wnd, WM_LS_CHECKED, 0, (LPARAM)job)) delete job;
+    return 0;
+}
+
+void StartCheck(bool manual)
+{
+    if (g_updBusy || GetChannel() == Channel::Store) return;
+    g_updBusy = true;
+    g_updLast = (long long)time(nullptr);
+    SaveUpdateOptions();
+    auto *job = new CheckJob{manual, false, {}};
+    if (HANDLE t = CreateThread(nullptr, 0, CheckThread, job, 0, nullptr)) {
+        CloseHandle(t);
+    } else {
+        delete job;
+        g_updBusy = false;
+    }
+}
+
+void UpdateBalloon()
+{
+    std::wstring title = T(L"Вышла FastRevers ", L"FastRevers ") + Wide(g_updLatest) + T(L"", L" is out");
+    Balloon(title.c_str(), T(L"Нажмите здесь, чтобы обновить, или выберите «Обновить» в меню FastRevers.",
+                             L"Click here to update, or choose “Update” in the FastRevers menu."));
+    g_balloonUpdate = true;
+}
+
+void InstallUpdate();
+
+void OnChecked(CheckJob *job)
+{
+    g_updBusy = false;
+    std::string v = job->ok ? upd::JsonString(job->json, "version") : std::string();
+    if (!v.empty() && upd::CompareVersions(v, CurrentVersion()) > 0) {
+        g_updLatest = v;
+        g_updJson = job->json;
+        if (job->manual) {
+            std::wstring title = T(L"Вышла FastRevers ", L"FastRevers ") + Wide(v) + T(L"", L" is out");
+            const TASKDIALOG_BUTTON b[] = {{IDYES, T(L"Обновить", L"Update")}, {IDNO, T(L"Позже", L"Later")}};
+            if (Ask(title.c_str(), T(L"У вас версия " TEXT(LS_VERSION) L".", L"You have version " TEXT(LS_VERSION) L"."),
+                    b, 2, IDYES) == IDYES)
+                InstallUpdate();
+        } else {
+            UpdateBalloon();
+#ifdef LS_TEST_UPDATE
+            if (!TestEnv(L"FR_AUTO_INSTALL").empty()) InstallUpdate();
+#endif
+        }
+    } else if (job->manual) {
+        if (v.empty())
+            Balloon(T(L"Не удалось проверить обновления", L"Could not check for updates"),
+                    T(L"Нет связи с fastrevers.com. Попробуйте позже.", L"fastrevers.com could not be reached. Try again later."));
+        else
+            Balloon(T(L"Обновлений нет", L"No updates"),
+                    T(L"У вас последняя версия FastRevers " TEXT(LS_VERSION) L".",
+                      L"You have the latest version, FastRevers " TEXT(LS_VERSION) L"."));
+    }
+    delete job;
+}
+
+void OnUpdateTimer()
+{
+#ifndef LS_TEST_UPDATE
+    if (g_updOn != 1 || g_updBusy || GetTickCount64() - g_startTick < kUpdateNotBefore) return;
+#else
+    if (g_updOn != 1 || g_updBusy) return;
+#endif
+    long long now = (long long)time(nullptr);
+    if (now - g_updLast >= kUpdateEvery || now < g_updLast) StartCheck(false);
+}
+
+void OpenReleases()
+{
+    ShellExecuteW(nullptr, L"open", L"https://github.com/U-Said/FastRevers/releases/latest", nullptr, nullptr,
+                  SW_SHOWNORMAL);
+}
+
+// Installed by a package manager: it keeps track of the version, so FastRevers only shows its command.
+void ShowPackageCommand(const wchar_t *manager, const wchar_t *cmd)
+{
+    std::wstring title = T(L"Вышла FastRevers ", L"FastRevers ") + Wide(g_updLatest) + T(L"", L" is out");
+    std::wstring text = T(L"FastRevers установлен через ", L"FastRevers was installed with ") + std::wstring(manager) +
+                        T(L". Обновите его командой:\n\n", L". Update it with this command:\n\n") + cmd;
+    const TASKDIALOG_BUTTON b[] = {{IDYES, T(L"Скопировать команду", L"Copy the command")},
+                                   {IDCANCEL, T(L"Закрыть", L"Close")}};
+    if (Ask(title.c_str(), text.c_str(), b, 2, IDYES) == IDYES) SetClipText(cmd);
+}
+
+struct DownloadJob {
+    std::string version, json;
+    std::wstring exe;   // the new FastRevers.exe, extracted
+    const wchar_t *error = nullptr;
+};
+
+DWORD WINAPI DownloadThread(void *param)
+{
+    auto *job = (DownloadJob *)param;
+    wchar_t tmp[MAX_PATH];
+    GetTempPathW(MAX_PATH, tmp);
+    std::wstring dir = std::wstring(tmp) + L"FastRevers-update";
+    CreateDirectoryW(dir.c_str(), nullptr);
+    std::wstring zip = dir + L"\\" + Wide(kZipName), exe = dir + L"\\FastRevers.exe";
+    DeleteFileW(exe.c_str());
+    std::string want = upd::JsonString(job->json, kZipName);
+    for (auto &c : want) c = (char)tolower((unsigned char)c);
+    std::wstring url = std::wstring(upd::kReleaseBase) + L"v" + Wide(job->version) + L"/" + Wide(kZipName);
+    if (want.size() != 64)
+        job->error = T(L"В сведениях о версии нет контрольной суммы.", L"The version info has no checksum.");
+#ifdef LS_TEST_UPDATE
+    else if (!TestEnv(L"FR_UPDATE_ZIP").empty() && !CopyFileW(TestEnv(L"FR_UPDATE_ZIP").c_str(), zip.c_str(), FALSE))
+        job->error = L"test: cannot copy FR_UPDATE_ZIP";
+    else if (TestEnv(L"FR_UPDATE_ZIP").empty() && !upd::Download(url, zip, 32u << 20))
+#else
+    else if (!upd::Download(url, zip, 32u << 20))
+#endif
+        job->error = T(L"Не удалось скачать архив с github.com.", L"Could not download the archive from github.com.");
+    else if (upd::Sha256File(zip) != want)
+        job->error = T(L"Контрольная сумма скачанного архива не совпала.", L"The checksum of the download does not match.");
+    else if (!upd::ExtractFromZip(zip, L"FastRevers.exe", dir))
+        job->error = T(L"Не удалось распаковать архив.", L"Could not unpack the archive.");
+    else
+        job->exe = exe;
+    DeleteFileW(zip.c_str());
+    if (!PostMessageW(g_wnd, WM_LS_DOWNLOADED, 0, (LPARAM)job)) delete job;
+    return 0;
+}
+
+void UpdateFailed(const wchar_t *why)
+{
+    std::wstring text = std::wstring(why) +
+                        T(L"\n\nМожно скачать новую версию со страницы выпусков на GitHub.",
+                          L"\n\nYou can download the new version from the releases page on GitHub.");
+    const TASKDIALOG_BUTTON b[] = {{IDYES, T(L"Открыть страницу", L"Open the page")}, {IDCANCEL, T(L"Закрыть", L"Close")}};
+    if (Ask(T(L"FastRevers не обновился", L"FastRevers was not updated"), text.c_str(), b, 2, IDYES) == IDYES)
+        OpenReleases();
+}
+
+void InstallUpdate()
+{
+    if (g_updLatest.empty() || g_updBusy) return;
+    switch (GetChannel()) {
+    case Channel::Store:
+        return;
+    case Channel::Scoop:
+        ShowPackageCommand(L"Scoop", L"scoop update fastrevers");
+        return;
+    case Channel::Winget:
+        ShowPackageCommand(L"winget", L"winget upgrade U-Said.FastRevers");
+        return;
+    case Channel::Portable:
+        break;
+    }
+    g_updBusy = true;
+    Balloon(T(L"Обновление FastRevers", L"Updating FastRevers"),
+            T(L"Скачиваю новую версию с github.com…", L"Downloading the new version from github.com…"));
+    auto *job = new DownloadJob{g_updLatest, g_updJson, {}, nullptr};
+    if (HANDLE t = CreateThread(nullptr, 0, DownloadThread, job, 0, nullptr)) {
+        CloseHandle(t);
+    } else {
+        delete job;
+        g_updBusy = false;
+    }
+}
+
+// Puts the new exe in place of this one and starts it; this copy then exits. A running exe can be renamed,
+// so the old file becomes FastRevers.exe.old and the new copy deletes it.
+void OnDownloaded(DownloadJob *job)
+{
+    g_updBusy = false;
+    std::wstring fresh = job->exe;
+    const wchar_t *error = job->error;
+    delete job;
+    if (error) {
+        UpdateFailed(error);
+        return;
+    }
+    std::wstring old = g_exe + L".old";
+    DeleteFileW(old.c_str());
+    if (!MoveFileExW(g_exe.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+        DeleteFileW(fresh.c_str());
+        UpdateFailed(T(L"Нет прав на запись в папку программы.", L"The program folder is not writable."));
+        return;
+    }
+    if (!MoveFileExW(fresh.c_str(), g_exe.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) {
+        MoveFileExW(old.c_str(), g_exe.c_str(), MOVEFILE_REPLACE_EXISTING);
+        UpdateFailed(T(L"Не удалось заменить файл программы.", L"Could not replace the program file."));
+        return;
+    }
+    std::wstring cmd = Quoted(g_exe) + L" --after-update " + std::to_wstring(GetCurrentProcessId());
+    STARTUPINFOW si{sizeof(si)};
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(g_exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, g_dir.c_str(), &si, &pi)) {
+        MoveFileExW(old.c_str(), g_exe.c_str(), MOVEFILE_REPLACE_EXISTING);
+        UpdateFailed(T(L"Не удалось запустить новую версию.", L"Could not start the new version."));
+        return;
+    }
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    DestroyWindow(g_wnd);  // the new copy waits for this one to exit before it starts
+}
+
 // ------------------------------------------------------------------ tray
 void TrayAdd()
 {
@@ -1066,6 +1396,7 @@ void Balloon(const wchar_t *title, const wchar_t *text)
     n.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON;
     n.hBalloonIcon = big;
     Shell_NotifyIconW(NIM_MODIFY, &n);
+    g_balloonUpdate = false;
 }
 
 // Context menus follow the dark theme (uxtheme exports these by ordinal since Windows 10 1809).
@@ -1113,6 +1444,16 @@ void OnCommand(UINT id)
     case IDM_PRIVACY:
         ShellExecuteW(nullptr, L"open", TEXT(LS_PRIVACY_URL), nullptr, nullptr, SW_SHOWNORMAL);
         break;
+    case IDM_UPD_CHECK:
+        g_updOn = g_updOn == 1 ? 0 : 1;
+        SaveUpdateOptions();
+        break;
+    case IDM_UPD_NOW:
+        StartCheck(true);
+        break;
+    case IDM_UPD_INSTALL:
+        InstallUpdate();
+        break;
     case IDM_EXIT:
         DestroyWindow(g_wnd);
         break;
@@ -1125,11 +1466,23 @@ void ShowMenu()
     auto add = [&](UINT id, const wchar_t *text, bool checked) {
         AppendMenuW(m, MF_STRING | (checked ? MF_CHECKED : 0), id, text);
     };
+    const bool updates = GetChannel() != Channel::Store;  // the Store updates its package itself
+    if (updates && !g_updLatest.empty()) {
+        std::wstring item = T(L"Обновить до ", L"Update to ") + Wide(g_updLatest) + L"…";
+        add(IDM_UPD_INSTALL, item.c_str(), false);
+        SetMenuDefaultItem(m, IDM_UPD_INSTALL, FALSE);
+        AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    }
     add(IDM_AUTO, T(L"Автопереключение", L"Auto-switching"), g_optAuto);
     add(IDM_SHIFT, T(L"Двойной Shift — исправить", L"Double Shift to fix"), g_optShift);
     add(IDM_STARTUP, T(L"Запускать вместе с Windows", L"Start with Windows"), StartupEnabled());
     add(IDM_EXCEPTIONS, T(L"Исключения…", L"Exceptions…"), false);
     add(IDM_RELOAD, T(L"Перечитать исключения", L"Reload exceptions"), false);
+    if (updates) {
+        AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+        add(IDM_UPD_CHECK, T(L"Проверять обновления", L"Check for updates"), g_updOn == 1);
+        add(IDM_UPD_NOW, T(L"Проверить сейчас", L"Check now"), false);
+    }
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     add(IDM_PRIVACY, T(L"Конфиденциальность…", L"Privacy…"), false);
     add(IDM_DONATE, T(L"Поддержать проект (lava.top)…", L"Support the project (lava.top)…"), false);
@@ -1158,12 +1511,22 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         case NIN_SELECT:
         case NIN_KEYSELECT:
             ShowMenu();
+            break;
+        case NIN_BALLOONUSERCLICK:
+            if (g_balloonUpdate) InstallUpdate();
+            break;
         }
+        return 0;
+    case WM_LS_CHECKED:
+        OnChecked((CheckJob *)lp);
+        return 0;
+    case WM_LS_DOWNLOADED:
+        OnDownloaded((DownloadJob *)lp);
         return 0;
     case WM_LS_RUN:
         RunActions();
         return 0;
-#ifdef LS_TEST_COMMANDS  // local test builds only: a test script picks menu items with WM_COMMAND
+#if defined(LS_TEST_COMMANDS) || defined(LS_TEST_UPDATE)  // local test builds: a script picks menu items
     case WM_COMMAND:
         OnCommand(LOWORD(wp));
         return 0;
@@ -1177,6 +1540,11 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         if (wp == kTimerExceptions) {
             FILETIME t = FileTime(g_exc);
             if (CompareFileTime(&t, &g_excTime) != 0) LoadExceptions();
+        } else if (wp == kTimerUpdate) {
+            OnUpdateTimer();
+        } else if (wp == kTimerConsent) {
+            KillTimer(h, kTimerConsent);
+            if (g_updOn < 0) AskConsent();
         }
         return 0;
     case WM_SETTINGCHANGE:
@@ -1184,6 +1552,7 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         break;
     case WM_DESTROY:
         KillTimer(h, kTimerExceptions);
+        KillTimer(h, kTimerUpdate);
         Shell_NotifyIconW(NIM_DELETE, &g_nid);
         PostQuitMessage(0);
         return 0;
@@ -1303,6 +1672,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int)
     int argc = 0;
     LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (argv && argc >= 3 && wcscmp(argv[1], L"--selftest") == 0) return SelfTest(argv[2]);
+    if (argv && argc >= 3 && wcscmp(argv[1], L"--after-update") == 0) {  // the previous version replaced itself
+        if (HANDLE prev = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)_wtoi(argv[2]))) {
+            WaitForSingleObject(prev, 15000);
+            CloseHandle(prev);
+        }
+        g_justUpdated = true;
+    }
+    g_startTick = GetTickCount64();
 
     HANDLE mutex = CreateMutexW(nullptr, FALSE, kMutex);  // same name as in LS 2.0.x: one copy of either
     if (GetLastError() == ERROR_ALREADY_EXISTS && !RetireOldName()) {
@@ -1317,6 +1694,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int)
     SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
 
     InitPaths();
+    if (g_justUpdated) {
+        std::wstring old = g_exe + L".old";
+        for (int i = 0; i < 20 && Exists(old) && !DeleteFileW(old.c_str()); i++) Sleep(250);
+    }
+    LoadUpdateOptions();
     g_optAuto = ReadOption(L"Auto", 1);
     g_optShift = ReadOption(L"DoubleShift", 1);
     LoadExceptions();
@@ -1334,23 +1716,40 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int)
     ChangeWindowMessageFilterEx(g_wnd, g_taskbarCreated, MSGFLT_ALLOW, nullptr);
     ChangeWindowMessageFilterEx(g_wnd, WM_LS_HELLO, MSGFLT_ALLOW, nullptr);
     TrayAdd();
+#ifndef LS_TEST_UPDATE
     if (!g_packaged) {  // older portable versions have nothing to hand over to the Store package
         WarnScriptVersion();
         AdoptOldStartup();
     }
+#endif
 
+#ifndef LS_TEST_UPDATE
     g_kbd = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, inst, 0);
     g_mouse = SetWindowsHookExW(WH_MOUSE_LL, MouseProc, inst, 0);
+#else
+    g_kbd = (HHOOK)1;  // no hook in the update test: the real FastRevers keeps working next to it
+#endif
     if (!g_kbd) {
         MessageBoxW(nullptr, T(L"Не удалось перехватывать клавиатуру.", L"Could not hook the keyboard."),
                     L"FastRevers", MB_ICONERROR);
         return 1;
     }
     SetTimer(g_wnd, kTimerExceptions, 2000, nullptr);
+    if (GetChannel() != Channel::Store) {
+#ifndef LS_TEST_UPDATE
+        SetTimer(g_wnd, kTimerUpdate, 2 * 60 * 1000, nullptr);
+#else
+        SetTimer(g_wnd, kTimerUpdate, 3000, nullptr);
+#endif
+        if (g_updOn < 0) SetTimer(g_wnd, kTimerConsent, 4000, nullptr);  // asked once, a moment after start
+    }
 
     HKL en, ru;
     FindLayouts(nullptr, &en, &ru);
-    if (!en || !ru) {
+    if (g_justUpdated) {
+        Balloon(T(L"FastRevers обновлён", L"FastRevers is updated"),
+                T(L"Установлена версия " TEXT(LS_VERSION) L".", L"Version " TEXT(LS_VERSION) L" is installed."));
+    } else if (!en || !ru) {
         Balloon(T(L"FastRevers: нужны две раскладки", L"FastRevers needs two layouts"),
                 T(L"Добавьте в Windows раскладку «Английская (США)» и «Русская» или «Украинская».",
                   L"Add the English (US) and the Russian or Ukrainian keyboard layouts in Windows settings."));
@@ -1366,9 +1765,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int)
     } else if (!ReadOption(L"Welcomed", 0)) {
         Balloon(T(L"FastRevers работает", L"FastRevers is running"),
                 T(L"Пробел исправляет слово, набранное не в той раскладке; двойной Shift или Pause — вручную. "
-                  L"Отменённые исправления запоминаются в exceptions.txt на этом ПК. В сеть ничего не отправляется.",
+                  L"Отменённые исправления запоминаются в exceptions.txt на этом ПК. Набранный текст никуда не отправляется.",
                   L"Space fixes a word typed in the wrong layout; double Shift or Pause fixes it by hand. "
-                  L"Undone fixes are remembered in exceptions.txt on this PC. Nothing is sent anywhere."));
+                  L"Undone fixes are remembered in exceptions.txt on this PC. Nothing you type is sent anywhere."));
         WriteOption(L"Welcomed", true);
     }
 
@@ -1377,8 +1776,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int)
         TranslateMessage(&m);
         DispatchMessageW(&m);
     }
+#ifndef LS_TEST_UPDATE
     UnhookWindowsHookEx(g_kbd);
     if (g_mouse) UnhookWindowsHookEx(g_mouse);
+#endif
     CloseHandle(mutex);
     return 0;
 }

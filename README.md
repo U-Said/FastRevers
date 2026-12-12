@@ -13,7 +13,7 @@
 
 ![FastRevers: fix examples and the menu](docs/demo-en.png)
 
-Typed `ghbdtn` when you meant «привет»? FastRevers notices it when you press Space, retypes the word and switches the layout. If it misses one, fix it yourself with a double `Shift`. No dictionaries, and nothing is sent anywhere.
+Typed `ghbdtn` when you meant «привет»? FastRevers notices it when you press Space, retypes the word and switches the layout. If it misses one, fix it yourself with a double `Shift`. No dictionaries. It never sends what you type. It goes online only to check for updates, if you allow it.
 
 **Like FastRevers? [Support the project with a donation](https://app.lava.top/4179967925)** ([details](#support-the-project))
 
@@ -83,7 +83,8 @@ The same FastRevers inside the browser: for Chrome, Edge, Opera, Yandex Browser,
 - There is no dictionary: each word is judged by the spelling rules of English and of Russian or Ukrainian and by lists of common words, so misses and false positives are possible.
 - Auto-switching is off in terminals. Exclude other apps with an `@app_name` line in the exceptions file.
 - macOS hides keystrokes in password fields from FastRevers. On Windows FastRevers skips classic password boxes; it cannot detect password fields in browsers, but a word is only fixed after Space, and passwords rarely contain spaces.
-- Keystrokes are kept in memory only, for the current word. On disk FastRevers writes only its own data: settings (`FastRevers.ini` on Windows, the app's preferences on a Mac), the exceptions file `exceptions.txt`, where words whose fix you undid are added as plain text, and the start-at-login entry if you turn it on. It sends nothing over the network: there is no network code, and a browser opens only from “Privacy…” and “[Support the project (lava.top)…](https://app.lava.top/4179967925)”. To convert selected text FastRevers copies it via the clipboard, like Ctrl+C, and then restores the previous contents. If Windows clipboard history (Win+V) or its sync is on, the copied fragment may be saved there (on a Mac, in clipboard managers); the converted text is marked so that it is not. Details: [PRIVACY.md](PRIVACY.md#privacy-policy).
+- Updates: at first start FastRevers asks whether to check for new versions. If you agree, every 12 hours it reads the latest version number from fastrevers.com (nothing about you is sent). When a new version is out, “Update” in the menu downloads it from GitHub, checks its SHA-256 and restarts FastRevers. Installed with winget, Scoop or Homebrew, it shows the update command instead; the Microsoft Store version is updated by the Store. “Check for updates” and “Check now” are in the menu. Details: [PRIVACY.md](PRIVACY.md#checking-for-a-new-version).
+- Keystrokes are kept in memory only, for the current word. On disk FastRevers writes only its own data: settings (`FastRevers.ini` on Windows, the app's preferences on a Mac), the exceptions file `exceptions.txt`, where words whose fix you undid are added as plain text, and the start-at-login entry if you turn it on. It never sends what you type. It goes online only to check for updates, if you allow it, and a browser opens only from “Privacy…” and “[Support the project (lava.top)…](https://app.lava.top/4179967925)”. To convert selected text FastRevers copies it via the clipboard, like Ctrl+C, and then restores the previous contents. If Windows clipboard history (Win+V) or its sync is on, the copied fragment may be saved there (on a Mac, in clipboard managers); the converted text is marked so that it is not. Details: [PRIVACY.md](PRIVACY.md#privacy-policy).
 
 ## Uninstall
 
@@ -150,7 +151,7 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 
 ![FastRevers: примеры исправления и меню в трее](docs/demo.png)
 
-Набрали `ghbdtn` вместо «привет» — FastRevers заметит это по пробелу, перепечатает слово и переключит раскладку. Если не заметил, исправьте вручную двойным `Shift`. Без словарей и без отправки данных куда-либо.
+Набрали `ghbdtn` вместо «привет» — FastRevers заметит это по пробелу, перепечатает слово и переключит раскладку. Если не заметил, исправьте вручную двойным `Shift`. Без словарей. Набранный текст никуда не отправляется; в сеть программа выходит только за проверкой обновлений, если вы это разрешили.
 
 **Нравится FastRevers? [Поддержите проект донатом](https://app.lava.top/4179967925)** ([подробнее](#поддержать-проект))
 
@@ -240,7 +241,8 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 - Словаря нет: слово оценивается по правилам английского и русского или украинского языка и по спискам частых слов, поэтому возможны пропуски и ложные срабатывания.
 - В терминалах автопереключение выключено. Другие программы можно исключить строкой `@имя_программы` в файле исключений.
 - В полях паролей macOS сама скрывает нажатия от FastRevers. В Windows FastRevers не трогает классические поля паролей; поле пароля в браузере он не распознаёт, но слово исправляется только после пробела, а в паролях пробелов обычно нет.
-- Нажатия хранятся только в памяти и только для текущего слова. На диск FastRevers записывает только своё: настройки (в Windows — `FastRevers.ini`, на Mac — настройки программы в системе), файл исключений `exceptions.txt`, куда обычным текстом попадают слова, для которых вы отменили исправление, и запись автозапуска, если он включён. В сеть программа ничего не отправляет: сетевого кода в ней нет, браузер открывается только пунктами «Конфиденциальность…» и «[Поддержать проект (lava.top)…](https://app.lava.top/4179967925)». Чтобы исправить выделенный текст, FastRevers копирует его через буфер обмена, как Ctrl+C, а потом возвращает прежнее содержимое. Если в Windows включён журнал буфера обмена (Win+V) или его синхронизация, скопированный фрагмент может туда попасть (на Mac — в менеджеры буфера обмена). Исправленный текст FastRevers помечает, чтобы он туда не попадал. Подробно — в [PRIVACY.md](PRIVACY.md).
+- Обновления: при первом запуске FastRevers спрашивает, проверять ли новые версии. Если согласиться, раз в 12 часов он узнаёт на fastrevers.com номер последней версии (никаких данных о вас не отправляется). Когда вышла новая версия, пункт меню «Обновить» скачивает её с GitHub, сверяет SHA-256 и перезапускает FastRevers. Если программа установлена через winget, Scoop или Homebrew, он показывает команду обновления; версию из Microsoft Store обновляет Store. Пункты «Проверять обновления» и «Проверить сейчас» — в меню. Подробно — в [PRIVACY.md](PRIVACY.md#проверка-новой-версии).
+- Нажатия хранятся только в памяти и только для текущего слова. На диск FastRevers записывает только своё: настройки (в Windows — `FastRevers.ini`, на Mac — настройки программы в системе), файл исключений `exceptions.txt`, куда обычным текстом попадают слова, для которых вы отменили исправление, и запись автозапуска, если он включён. Набранный текст никуда не отправляется. В сеть программа выходит только за проверкой обновлений, если вы это разрешили, а браузер открывается только пунктами «Конфиденциальность…» и «[Поддержать проект (lava.top)…](https://app.lava.top/4179967925)». Чтобы исправить выделенный текст, FastRevers копирует его через буфер обмена, как Ctrl+C, а потом возвращает прежнее содержимое. Если в Windows включён журнал буфера обмена (Win+V) или его синхронизация, скопированный фрагмент может туда попасть (на Mac — в менеджеры буфера обмена). Исправленный текст FastRevers помечает, чтобы он туда не попадал. Подробно — в [PRIVACY.md](PRIVACY.md).
 
 ## Удаление
 
