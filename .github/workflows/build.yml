@@ -1,5 +1,5 @@
-# Builds FastRevers for Windows x64, Windows ARM64 and macOS (universal), runs the self-tests and makes the
-# Microsoft Store package. A tag v* also publishes the archives to a GitHub release of this repository.
+# Builds FastRevers for Windows x64, Windows ARM64, macOS (universal) and Linux (x64, arm64), runs the self-tests and
+# makes the Microsoft Store package. A tag v* also publishes the archives to a GitHub release of this repository.
 name: Build
 
 on:
@@ -8,6 +8,10 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+
+env:
+  # The Linux archives go into releases only after FastRevers for Linux was checked on real desktops.
+  LINUX_IN_RELEASE: 'false'
 
 jobs:
   windows:
@@ -157,6 +161,80 @@ jobs:
           path: menubar-icon.png
           retention-days: 7
 
+  # Linux: one archive per processor with two builds, for glibc (built on Debian 11, so it runs on systems from
+  # 2021 on) and for musl (Alpine). Tests: the service with the shared detector end to end, through pipes and
+  # through real /dev/uinput as root; then install.sh on this runner's systemd, the service running, uninstall.
+  linux:
+    name: Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build (glibc, Debian 11)
+        run: |
+          docker run --rm -v "$PWD":/src -w /src debian:bullseye sh -c \
+            'apt-get update -qq && apt-get install -y -qq gcc libc6-dev >/dev/null && sh linux/build.sh'
+
+      - name: Build (musl, Alpine)
+        run: |
+          docker run --rm -v "$PWD":/src -w /src alpine:3.20 sh -c 'apk add -q gcc musl-dev && sh linux/build.sh'
+
+      - name: Test the service through pipes (glibc and musl)
+        run: |
+          t() {
+            rm -f /tmp/fr-in /tmp/fr-out /tmp/fr.sock; mkfifo /tmp/fr-in /tmp/fr-out
+            "$1/fastreversd" --socket /tmp/fr.sock --test-io /tmp/fr-in /tmp/fr-out & d=$!
+            sleep 0.5
+            "$1/test_daemon" /tmp/fr.sock /tmp/fr-in /tmp/fr-out; r=$?
+            kill $d; return $r
+          }
+          t build/linux/glibc
+          docker run --rm -v "$PWD":/src -w /src alpine:3.20 sh -c '
+            mkfifo /tmp/in /tmp/out
+            build/linux/musl/fastreversd --socket /tmp/s --test-io /tmp/in /tmp/out & sleep 0.5
+            build/linux/musl/test_daemon /tmp/s /tmp/in /tmp/out'
+          build/linux/glibc/fastrevers --version
+
+      - name: Test the service with the real virtual keyboard (root)
+        run: |
+          sudo modprobe uinput || true
+          if [ ! -e /dev/uinput ]; then echo "::warning::no /dev/uinput on this runner: test skipped"; exit 0; fi
+          sudo build/linux/glibc/fastreversd --socket /tmp/fr-root.sock & sleep 1
+          sudo build/linux/glibc/test_daemon /tmp/fr-root.sock
+          sudo pkill -x fastreversd
+
+      - name: Package
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" build
+          sh linux/package.sh ${{ matrix.arch }} .
+
+      - name: Install, run, uninstall (systemd)
+        run: |
+          tar -xzf FastRevers-Linux-${{ matrix.arch }}.tar.gz -C /tmp
+          sudo sh /tmp/FastRevers-Linux-${{ matrix.arch }}/install.sh --update
+          sleep 2
+          systemctl is-enabled fastrevers
+          if [ -e /dev/uinput ]; then systemctl is-active fastrevers; test -S /run/fastrevers.sock; fi
+          /opt/fastrevers/fastreversd --version
+          journalctl -u fastrevers --no-pager | tail -n 5
+          sudo sh /opt/fastrevers/uninstall.sh
+          ! systemctl is-active fastrevers
+          test ! -e /opt/fastrevers
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FastRevers-Linux-${{ matrix.arch }}.tar.gz
+          path: FastRevers-Linux-${{ matrix.arch }}.tar.gz
+          retention-days: 30
+
   # Microsoft Store package (x64 + ARM64 bundle) made from the two exe above. It is not a release file: it goes to
   # Partner Center, which signs it. The identity comes from Partner Center > Product identity, kept in the
   # repository variables MSIX_IDENTITY_NAME, MSIX_PUBLISHER, MSIX_PUBLISHER_NAME (without them: a test identity).
@@ -196,7 +274,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, macos]
+    needs: [windows, macos, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -207,11 +285,16 @@ jobs:
         with:
           pattern: FastRevers-*.zip
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        if: env.LINUX_IN_RELEASE == 'true'
+        with:
+          pattern: FastRevers-Linux-*.tar.gz
+          merge-multiple: true
       # Build provenance (free for public repositories): anyone can check that a release archive was built here
       # by this workflow from this tag: gh attestation verify FastRevers-Windows.zip -R U-Said/FastRevers
       - uses: actions/attest-build-provenance@v2
         with:
-          subject-path: FastRevers-*.zip
+          subject-path: FastRevers-*
       # The release is made as a DRAFT: the owner's order is "first the website, then GitHub". After the
       # draft is ready, fastrevers.com gets the new version and sizes, and only then the draft is published:
       #   gh release edit <tag> --draft=false --latest
@@ -220,8 +303,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          ls -l FastRevers-*.zip
-          sha256sum FastRevers-*.zip > SHA256SUMS.txt
+          ls -l FastRevers-*
+          sha256sum FastRevers-* > SHA256SUMS.txt
           cat SHA256SUMS.txt
           {
             echo "FastRevers ${TAG#v}"
@@ -235,4 +318,4 @@ jobs:
           } > notes.md
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "FastRevers ${TAG#v}" --notes-file notes.md --draft
-          gh release upload "$TAG" FastRevers-*.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$TAG" FastRevers-* SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber

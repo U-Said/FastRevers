@@ -1,0 +1,4 @@
+#!/bin/sh
+# FastRevers keyboard layout fixer (runit: Void, Artix...)
+modprobe uinput 2>/dev/null
+exec /opt/fastrevers/fastreversd 2>&1

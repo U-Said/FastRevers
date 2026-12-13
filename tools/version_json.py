@@ -11,6 +11,7 @@ import sys
 
 REPO = 'U-Said/FastRevers'
 FILES = ['FastRevers-Windows.zip', 'FastRevers-Windows-arm64.zip', 'FastRevers-macOS.zip']
+OPTIONAL = ['FastRevers-Linux-x64.tar.gz', 'FastRevers-Linux-arm64.tar.gz']  # from 2.5.0
 
 
 def main():
@@ -30,6 +31,10 @@ def main():
         if not d.startswith('sha256:') or len(d) != 7 + 64:
             sys.exit(f'no sha256 digest for {name}')
         files[name] = d[7:]
+    for name in OPTIONAL:
+        d = digests.get(name, '')
+        if d.startswith('sha256:') and len(d) == 7 + 64:
+            files[name] = d[7:]
     data = {'version': tag.lstrip('v'), 'files': files}
     with open(out, 'wb') as f:
         f.write((json.dumps(data, indent=1) + '\n').encode())

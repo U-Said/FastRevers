@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=FastRevers
+GenericName=Keyboard layout fixer
+GenericName[ru]=Исправление раскладки
+Comment=Fixes words typed in the wrong keyboard layout
+Comment[ru]=Исправляет слова, набранные не в той раскладке
+Exec=/opt/fastrevers/fastrevers
+Icon=fastrevers
+Terminal=false
+Categories=Utility;
+Keywords=keyboard;layout;switcher;
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=2
+NoDisplay=false

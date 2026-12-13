@@ -1,0 +1,18 @@
+#!/sbin/openrc-run
+# FastRevers keyboard layout fixer (OpenRC: Alpine, Gentoo, Artix...)
+description="FastRevers keyboard layout fixer"
+command=/opt/fastrevers/fastreversd
+supervisor=supervise-daemon
+respawn_delay=2
+respawn_max=0
+output_log=/var/log/fastrevers.log
+error_log=/var/log/fastrevers.log
+
+depend() {
+    need localmount
+    after udev udev-settle
+}
+
+start_pre() {
+    modprobe uinput 2>/dev/null || true
+}

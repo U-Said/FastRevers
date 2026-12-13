@@ -1,0 +1,19 @@
+[Unit]
+Description=FastRevers keyboard layout fixer
+Documentation=https://fastrevers.com
+After=systemd-udevd.service systemd-modules-load.service
+
+[Service]
+Type=simple
+ExecStartPre=-/sbin/modprobe uinput
+ExecStart=/opt/fastrevers/fastreversd
+Restart=always
+RestartSec=2
+# The service reads the keyboards and types through its virtual keyboard: it needs no network and no home folders.
+# Updates are installed by fastrevers-update in a separate transient unit (systemd-run), outside these limits.
+ProtectHome=yes
+PrivateTmp=yes
+OOMScoreAdjust=-500
+
+[Install]
+WantedBy=multi-user.target
