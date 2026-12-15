@@ -11,7 +11,7 @@ on:
 
 env:
   # The Linux archives go into releases only after FastRevers for Linux was checked on real desktops.
-  LINUX_IN_RELEASE: 'false'
+  LINUX_IN_RELEASE: 'true'
 
 jobs:
   windows:

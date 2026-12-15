@@ -6,7 +6,7 @@
 
 <a id="english"></a>
 
-**FastRevers™** is a lightweight keyboard layout switcher for Windows and macOS, a Punto Switcher alternative. It pairs English with Russian, Ukrainian or Hebrew (EN/RU, EN/UK, EN/HE). One small app, no installer: download, unzip, run.
+**FastRevers™** is a lightweight keyboard layout switcher for Windows, macOS and Linux, a Punto Switcher alternative. It pairs English with Russian, Ukrainian or Hebrew (EN/RU, EN/UK, EN/HE). One small app, no installer on Windows and macOS: download, unzip, run.
 
 > **LiteSwitcher is now FastRevers.** Since version 2.2 the app is called FastRevers (it was LS up to 2.1 and LiteSwitcher in 2.1), and this repository moved here from github.com/U-Said/LiteSwitcher; old links lead here. FastRevers takes over the settings, exceptions and autostart of the earlier version by itself.
 > **Beware:** LiteSwitcher.exe files in other GitHub repositories have nothing to do with this app, and VirusTotal detects them as a trojan. Do not download or run them.
@@ -24,6 +24,8 @@ Typed `ghbdtn` when you meant «привет»? FastRevers notices it when you p
 | **Windows 10/11** on Intel or AMD (x64) | [FastRevers-Windows.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows.zip) |
 | **Windows 11 on ARM**: Snapdragon (Surface Pro 11/12 etc.) | [FastRevers-Windows-arm64.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows-arm64.zip) |
 | **macOS 11+**, Apple Silicon and Intel | [FastRevers-macOS.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-macOS.zip) |
+| **Linux** x64 (any distribution, X11 and Wayland) | [FastRevers-Linux-x64.tar.gz](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Linux-x64.tar.gz) |
+| **Linux** ARM64 | [FastRevers-Linux-arm64.tar.gz](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Linux-arm64.tar.gz) |
 
 Nothing else to install: no AutoHotkey, no Hammerspoon, no libraries.
 
@@ -41,7 +43,11 @@ Nothing else to install: no AutoHotkey, no Hammerspoon, no libraries.
 2. The FastRevers icon appears next to the clock. To start it automatically, tick **Start with Windows** in its menu.
 3. Settings (`FastRevers.ini`) and exceptions (`exceptions.txt`) are kept next to `FastRevers.exe`, or in `%APPDATA%\FastRevers` if that folder is read-only. No admin rights needed.
 
-**Usage.** Space fixes a word typed in the wrong layout. `Pause` or a double `Shift` converts the last word (press again to undo). `Shift+Pause`, or a double `Shift` with no fresh word, converts the selected text; the clipboard is restored afterwards. Undoing a wrong auto-fix adds the word to `exceptions.txt`. The tray menu: auto-switching, double Shift, start with Windows, exceptions, “Privacy…”, “[Support the project (lava.top)…](https://app.lava.top/4179967925)”, exit.
+**Usage.** Space fixes a word typed in the wrong layout. `Pause` or a double `Shift` converts the last word (press again to undo). `Shift+Pause`, or a double `Shift` with no fresh word, converts the selected text; the clipboard is restored afterwards. Undoing a wrong auto-fix adds the word to `exceptions.txt`. The tray menu: auto-switching, double Shift, start with Windows, “Settings and hotkeys…”, exceptions, update options, “Privacy…”, “[Support the project (lava.top)…](https://app.lava.top/4179967925)”, exit.
+
+**Settings and hotkeys.** Your own shortcuts for fixing the last word (`Pause`), the selection (`Shift+Pause`), changing the case of the selection (`Alt+Pause`) and transliterating it; switching the layout with `Caps Lock` (capitals then with `Shift+Caps Lock`) or the right `Ctrl`; `Backspace` right after an auto-fix undoes it; fixing TWo CApitals at the start of a word; a sound on every fix.
+
+**Updates.** With “Check for updates” on, FastRevers tells you about a new version, and “Update” installs it in one click. Tick “Install updates automatically” (off by default) to have it installed by itself after a minute without keyboard or mouse input.
 
 **Coming from LiteSwitcher or LS?** Put `FastRevers.exe` into the folder with `LiteSwitcher.exe` (or `LS.exe`) and run it. FastRevers closes the old version, takes over its settings, exceptions and autostart if it was on (if it was turned off in Settings, it stays off), and tells you so. You can delete the old file afterwards.
 
@@ -61,9 +67,22 @@ After an update macOS may stop trusting FastRevers: remove it from **Accessibili
 
 **Coming from LiteSwitcher or LS?** Drag FastRevers.app to Applications and open it: it closes the old version and takes over its settings, exceptions and login item if it was on. Then move LiteSwitcher.app (or LS.app) to the Trash, remove it from **Accessibility** with “−” and enable FastRevers there.
 
-**Usage.** Space or Return fixes a word typed in the wrong layout. A double `Shift` converts the last word (press again to undo), or the selected text when there is no fresh word. Undoing a wrong auto-fix adds the word to `~/Library/Application Support/FastRevers/exceptions.txt`.
+**Usage.** Space or Return fixes a word typed in the wrong layout. A double `Shift` converts the last word (press again to undo), or the selected text when there is no fresh word. Undoing a wrong auto-fix adds the word to `~/Library/Application Support/FastRevers/exceptions.txt`. The **Options** submenu: `Delete` right after an auto-fix undoes it, fixing TWo CApitals, a sound on every fix, the right `⌘` switches the layout. The menu also has “Install updates automatically” (off by default).
 
 **Coming from the Hammerspoon version?** Remove `require("LS")` from `~/.hammerspoon/init.lua` and choose **Reload Config**. Learned exceptions are moved over automatically.
+
+## Linux (English)
+
+One archive for every distribution (glibc and musl, x64 and ARM64) and desktop: GNOME, KDE Plasma, Cinnamon, Xfce, MATE, LXQt, Budgie, Sway, Hyprland, i3 and others, on X11 and Wayland.
+
+```
+tar -xzf FastRevers-Linux-x64.tar.gz
+sh FastRevers-Linux-x64/install.sh
+```
+
+The installer asks for the administrator password: it installs the system service `fastreversd` with administrator rights (root) (systemd, OpenRC or runit), which reads the keyboard and starts with the computer, and the FastRevers icon, which starts at login. The service keeps only the keys of the current word in memory and never writes them to disk; only words whose fix you undo are saved, in `~/.config/fastrevers/exceptions.txt`. Nothing you type is sent.
+
+**Usage.** Space fixes a word typed in the wrong layout; a double `Shift` or `Pause` converts the last word (again: back). The icon menu: auto-switching, double Shift, `Backspace` undoes a fix, fixing TWo CApitals, exceptions, updates (“Install updates automatically” is off by default). Converting selected text is not available on Linux, and password fields are not recognised; details in `README.txt` in the archive.
 
 ## Browser extension
 
@@ -108,6 +127,10 @@ reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupAppro
 4. Delete the settings with `defaults delete io.github.u-said.ls` in Terminal.
 5. Remove FastRevers from **Privacy & Security → Accessibility** with “−”, or run `tccutil reset Accessibility io.github.u-said.ls`.
 
+**Linux**
+
+`sudo sh /opt/fastrevers/uninstall.sh` removes the app, the service, the autostart entry, the update log and cache. Your settings in `~/.config/fastrevers` stay; delete the folder if you do not need them.
+
 ## Support the project
 
 FastRevers is free, ad-free and open source. If it is useful to you, you can say thanks with a donation:
@@ -144,7 +167,7 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 
 [English](#english) · Сайт: [fastrevers.com](https://fastrevers.com)
 
-**FastRevers™** — лёгкий переключатель раскладки для Windows и macOS, альтернатива Punto Switcher. Работает с парами «английская — русская», «английская — украинская» и «английская — иврит». Одна маленькая программа без установки: скачали, распаковали, запустили.
+**FastRevers™** — лёгкий переключатель раскладки для Windows, macOS и Linux, альтернатива Punto Switcher. Работает с парами «английская — русская», «английская — украинская» и «английская — иврит». Одна маленькая программа, в Windows и macOS без установки: скачали, распаковали, запустили.
 
 > **LiteSwitcher теперь FastRevers.** С версии 2.2 программа называется FastRevers (до 2.1 — LS, в 2.1 — LiteSwitcher), а репозиторий переехал сюда с адреса github.com/U-Said/LiteSwitcher; старые ссылки ведут сюда же. Настройки, исключения и автозапуск прежней версии FastRevers переносит сам.
 > **Осторожно:** файлы LiteSwitcher.exe из других репозиториев GitHub к этой программе отношения не имеют, VirusTotal определяет их как троян. Не скачивайте и не запускайте их.
@@ -162,6 +185,8 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 | **Windows 10/11** на Intel или AMD (x64) | [FastRevers-Windows.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows.zip) |
 | **Windows 11 на ARM**: Snapdragon (Surface Pro 11/12 и др.) | [FastRevers-Windows-arm64.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows-arm64.zip) |
 | **macOS 11+**, Apple Silicon и Intel | [FastRevers-macOS.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-macOS.zip) |
+| **Linux** x64 (любой дистрибутив, X11 и Wayland) | [FastRevers-Linux-x64.tar.gz](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Linux-x64.tar.gz) |
+| **Linux** ARM64 | [FastRevers-Linux-arm64.tar.gz](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Linux-arm64.tar.gz) |
 
 Ничего дополнительно ставить не нужно: ни AutoHotkey, ни Hammerspoon, ни библиотек.
 
@@ -195,7 +220,9 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 - **Вручную.** `Pause` или двойной `Shift` исправляет последнее слово; повторное нажатие возвращает обратно.
 - **Выделенный текст.** `Shift+Pause`, либо двойной `Shift`, когда только что набранного слова нет. Буфер обмена потом возвращается как был.
 - **Обучение.** Отмените ошибочную автозамену двойным `Shift` — слово попадёт в `exceptions.txt` и больше не будет исправляться.
-- **Меню в трее.** Автопереключение, двойной Shift, автозапуск с Windows, исключения, «Конфиденциальность…», «[Поддержать проект (lava.top)…](https://app.lava.top/4179967925)», выход.
+- **Настройки и горячие клавиши.** Свои сочетания для исправления последнего слова (`Pause`), выделенного (`Shift+Pause`), смены регистра выделенного (`Alt+Pause`) и транслитерации; переключение раскладки клавишей `Caps Lock` (заглавные тогда — `Shift+Caps Lock`) или правым `Ctrl`; `Backspace` сразу после автоисправления отменяет его; исправление ДВух ЗАглавных в начале слова; звук при исправлении.
+- **Обновления.** Если включено «Проверять обновления», FastRevers сообщит о новой версии, а «Обновить» поставит её в одно нажатие. Галочка «Устанавливать обновления автоматически» (по умолчанию снята) ставит новую версию сама — после минуты без клавиатуры и мыши.
+- **Меню в трее.** Автопереключение, двойной Shift, автозапуск с Windows, «Настройки и горячие клавиши…», исключения, обновления, «Конфиденциальность…», «[Поддержать проект (lava.top)…](https://app.lava.top/4179967925)», выход.
 
 ## macOS
 
@@ -222,6 +249,19 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 - **Выделенный текст.** Двойной `Shift`, когда только что набранного слова нет.
 - **Обучение.** Отмените ошибочную автозамену двойным `Shift` — слово попадёт в исключения (`~/Library/Application Support/FastRevers/exceptions.txt`).
 - **Меню в строке меню.** Автопереключение, двойной Shift, запуск при входе, исключения, «Конфиденциальность…», «[Поддержать проект (lava.top)…](https://app.lava.top/4179967925)», выход. Язык меню — как у системы.
+
+## Linux
+
+Один архив для любого дистрибутива (glibc и musl, x64 и ARM64) и рабочего стола: GNOME, KDE Plasma, Cinnamon, Xfce, MATE, LXQt, Budgie, Sway, Hyprland, i3 и других, в X11 и Wayland.
+
+```
+tar -xzf FastRevers-Linux-x64.tar.gz
+sh FastRevers-Linux-x64/install.sh
+```
+
+Установщик спросит пароль администратора: он ставит системную службу `fastreversd` с правами администратора (root) (systemd, OpenRC или runit), которая читает клавиатуру и запускается вместе с компьютером, и значок FastRevers, который запускается при входе. Служба держит в памяти только клавиши текущего слова и на диск их не записывает; сохраняются только слова, исправление которых вы отменили, — в `~/.config/fastrevers/exceptions.txt`. Набранный текст никуда не отправляется.
+
+**Как пользоваться.** Пробел исправляет слово в неверной раскладке; двойной `Shift` или `Pause` исправляет последнее слово (ещё раз — вернуть). Меню значка: автопереключение, двойной Shift, отмена исправления клавишей `Backspace`, исправление ДВух ЗАглавных, исключения, обновления (галочка «Устанавливать обновления автоматически» по умолчанию снята). Исправления выделенного текста в Linux нет, поля паролей не распознаются; подробности — в `README.txt` в архиве.
 
 ## Расширение для браузеров
 
@@ -265,6 +305,10 @@ reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupAppro
 3. Удалите папку `~/Library/Application Support/FastRevers` и, если остался, файл `~/Library/LaunchAgents/io.github.u-said.ls.plist`.
 4. Удалите настройки командой `defaults delete io.github.u-said.ls` в Терминале.
 5. Уберите FastRevers из **Конфиденциальность и безопасность → Универсальный доступ** кнопкой «−» или командой `tccutil reset Accessibility io.github.u-said.ls`.
+
+**Linux**
+
+`sudo sh /opt/fastrevers/uninstall.sh` удаляет программу, службу, автозапуск, журнал и кэш обновлений. Настройки в `~/.config/fastrevers` остаются; удалите папку, если они не нужны.
 
 ## Поддержать проект
 

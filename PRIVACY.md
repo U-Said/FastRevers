@@ -2,7 +2,7 @@
 
 **Русский** · [English](#privacy-policy)
 
-Редакция от 12 декабря 2026 г., для FastRevers 2.4 и расширения FastRevers для браузеров 1.0 (раздел [«Расширение для браузеров»](#расширение-для-браузеров)). До версии 2.2 программа называлась LiteSwitcher, до 2.1 — LS. Прежние редакции — в истории этого файла в git.
+Редакция от 15 декабря 2026 г., для FastRevers 2.4 (Windows, macOS, Linux) и расширения FastRevers для браузеров 1.0 (раздел [«Расширение для браузеров»](#расширение-для-браузеров)). До версии 2.2 программа называлась LiteSwitcher, до 2.1 — LS. Прежние редакции — в истории этого файла в git.
 
 ## Кто отвечает
 
@@ -11,15 +11,23 @@ FastRevers — бесплатная программа с открытым ко�
 ## Что программа обрабатывает на вашем устройстве
 
 - **Нажатия клавиш текущего слова.** FastRevers держит их только в памяти, не больше 100 клавиш, чтобы понять, в той ли раскладке набрано слово. Слово забывается при Enter, Tab, стрелках, клике мышью, переключении окна и сочетаниях клавиш (Ctrl, Alt, Win; на Mac — Cmd). На диск нажатия не записываются.
-- **Выделенный текст при ручном исправлении.** Чтобы исправить выделенный текст, FastRevers копирует его через буфер обмена, как Ctrl+C (на Mac — Cmd+C), а потом возвращает прежнее содержимое буфера. Выделение копирует в буфер программа, в которой вы работаете. Поэтому, если в Windows включён журнал буфера обмена (Win+V) или его синхронизация, скопированный фрагмент может туда попасть; на Mac — в менеджеры буфера обмена и Universal Clipboard. Исправленный текст FastRevers помечает, чтобы он туда не попадал.
-- **Имя активной программы** (в Windows — имя процесса, на Mac — идентификатор приложения). Оно нужно только для сверки со списком исключений и для того, чтобы не трогать терминалы. Не сохраняется.
+- **В Linux нажатия читает системная служба.** Служба `fastreversd` работает с правами администратора (root) и запускается вместе с компьютером. Только так программа одинаково работает в X11 и Wayland. Служба получает нажатия всех клавиатур компьютера во всех программах, в том числе в полях паролей: отличить их в Linux нельзя (см. «Поля паролей»). Нажатия она не перехватывает и не задерживает. Как и на других системах, служба держит в памяти только клавиши текущего слова и не записывает их ни на диск, ни в журналы. Исправление она печатает через свою виртуальную клавиатуру (`/dev/uinput`). Служба помогает только пользователю, который сейчас за экраном. Его помощнику в сеансе она передаёт только слово, исправление которого вы отменили, чтобы записать его в исключения. В сеть служба выходит только для установки обновления (см. «Проверка новой версии»). Помощник `fastrevers` работает от вашего имени: он узнаёт и переключает раскладку средствами рабочего стола и показывает значок с меню.
+- **Выделенный текст, когда вы исправляете его, меняете регистр или транслитерируете (Windows и Mac).** Для этого FastRevers копирует его через буфер обмена, как Ctrl+C (на Mac — Cmd+C), а потом возвращает прежнее содержимое буфера. Выделение копирует в буфер программа, в которой вы работаете. Поэтому, если в Windows включён журнал буфера обмена (Win+V) или его синхронизация, скопированный фрагмент может туда попасть; на Mac — в менеджеры буфера обмена и Universal Clipboard. Исправленный текст FastRevers помечает, чтобы он туда не попадал. В Linux исправления выделенного текста нет.
+- **Имя активной программы** (в Windows — имя процесса, на Mac — идентификатор приложения). Оно нужно только для сверки со списком исключений и для того, чтобы не трогать терминалы. Не сохраняется. В Linux — класс окна, и только в X11, Sway и Hyprland; в GNOME и KDE под Wayland программа на переднем плане неизвестна.
 
 ## Что записывается на диск и где
 
-- **Настройки.** В Windows — файл `FastRevers.ini`, на Mac — настройки программы в системе (`defaults`, домен `io.github.u-said.ls`).
-- **Исключения** — файл `exceptions.txt`. Сюда обычным текстом попадают слова, исправление которых вы отменили, и строки, которые вы добавили сами. В нём могут оказаться имена и другие слова, которые вы набирали.
-- **Где лежат эти файлы.** В Windows — рядом с `FastRevers.exe`, а если туда нельзя писать — в `%APPDATA%\FastRevers`. В версии из Microsoft Store — в папке данных пакета (`%LOCALAPPDATA%\Packages\<пакет>\LocalState`). На Mac — в `~/Library/Application Support/FastRevers`. Если папка синхронизируется с облаком (OneDrive, iCloud Drive и т. п.), эти файлы попадут в облако той службы. Поэтому программу лучше держать в несинхронизируемой папке, например `%LOCALAPPDATA%\Programs\FastRevers`.
-- **Автозапуск.** Только если вы его включили в меню, или он перенесён с прежней версии (LiteSwitcher или LS), где был включён. В Windows это запись `FastRevers` в разделе `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, в версии из Store — механизм автозапуска самого Store. На Mac — файл `~/Library/LaunchAgents/io.github.u-said.ls.plist`.
+- **Настройки.** В Windows — файл `FastRevers.ini`, на Mac — настройки программы в системе (`defaults`, домен `io.github.u-said.ls`). В Windows в `FastRevers.ini` хранятся и выбранные вами сочетания клавиш и параметры (разделы `[Keys]`, `[Options]`). В Linux — файл `~/.config/fastrevers/settings.ini` с теми же галочками и временем последней проверки обновлений.
+- **Исключения** — файл `exceptions.txt`. Сюда обычным текстом попадают слова, исправление которых вы отменили, и строки, которые вы добавили сами. Если включена отмена исправления клавишей Backspace, отменённое так слово тоже попадает в этот файл. В нём могут оказаться имена и другие слова, которые вы набирали.
+- **Где лежат эти файлы.** В Windows — рядом с `FastRevers.exe`, а если туда нельзя писать — в `%APPDATA%\FastRevers`. В версии из Microsoft Store — в папке данных пакета (`%LOCALAPPDATA%\Packages\<пакет>\LocalState`). На Mac — в `~/Library/Application Support/FastRevers`. Если папка синхронизируется с облаком (OneDrive, iCloud Drive и т. п.), эти файлы попадут в облако той службы. Поэтому программу лучше держать в несинхронизируемой папке, например `%LOCALAPPDATA%\Programs\FastRevers`. В Linux — `~/.config/fastrevers`. Временный файл `version.json.tmp` удаляется сразу после проверки.
+- **Файлы системы в Linux.** Установщик кладёт программу в `/opt/fastrevers` и создаёт:
+  - запись службы (`/etc/systemd/system/fastrevers.service`, или в `/etc/init.d`, или в `/etc/sv`);
+  - `/etc/modules-load.d/fastrevers.conf` (модуль виртуальной клавиатуры);
+  - автозапуск значка `/etc/xdg/autostart/fastrevers.desktop`;
+  - значки в `/usr/share/icons/hicolor`.
+
+  Журнал обновлений `/var/log/fastrevers-update.log` содержит только номера версий и итог установки, без набранного текста. Загрузка обновления лежит в `/var/cache/fastrevers` и удаляется после установки.
+- **Автозапуск.** Только если вы его включили в меню, или он перенесён с прежней версии (LiteSwitcher или LS), где был включён. В Windows это запись `FastRevers` в разделе `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, в версии из Store — механизм автозапуска самого Store. На Mac — файл `~/Library/LaunchAgents/io.github.u-said.ls.plist`. В Linux служба и значок запускаются всегда: их ставит установщик. Чтобы это прекратить, удалите программу (см. «Как удалить программу и её данные»).
 
 ## Чего в программе нет
 
@@ -29,11 +37,20 @@ This program will not transfer any information to other networked systems unless
 
 ## Проверка новой версии
 
-Если вы разрешили проверку (в окне при первом запуске или в меню «Проверять обновления»), FastRevers раз в 12 часов скачивает с fastrevers.com небольшой файл с номером последней версии. В запросе нет ни нажатий, ни текста, ни настроек, ни идентификаторов: сайт получает только ваш IP-адрес и то, что запрос пришёл от FastRevers. Сайт обслуживает Cloudflare (см. «Сайт fastrevers.com»); автор видит только общее число запросов. Если вышла новая версия, FastRevers сообщает об этом. По нажатию «Обновить» он скачивает новую версию с github.com (её получает GitHub по своей политике) и проверяет её контрольную сумму. Если вы ставили FastRevers через winget, Scoop или Homebrew, он показывает команду обновления. Выключить проверку можно в меню, снять галочку «Проверять обновления». Версия из Microsoft Store сама в сеть не обращается: её обновляет Store.
+Если вы разрешили проверку (в окне при первом запуске или в меню «Проверять обновления»), FastRevers раз в 12 часов скачивает с fastrevers.com небольшой файл с номером последней версии. В запросе нет ни нажатий, ни текста, ни настроек, ни идентификаторов: сайт получает только ваш IP-адрес и то, что запрос пришёл от FastRevers. Сайт обслуживает Cloudflare (см. «Сайт fastrevers.com»); автор видит только общее число запросов. Если вышла новая версия, FastRevers сообщает об этом. По нажатию «Обновить» он скачивает новую версию с github.com (её получает GitHub по своей политике) и проверяет её контрольную сумму. В Linux версию проверяет помощник в вашем сеансе, а скачивает и ставит обновление служба с правами администратора. Сеть та же: файл с fastrevers.com и архив с github.com, контрольная сумма проверяется до установки. Если вы ставили FastRevers через winget, Scoop или Homebrew, он показывает команду обновления. Выключить проверку можно в меню, снять галочку «Проверять обновления». Версия из Microsoft Store сама в сеть не обращается: её обновляет Store.
+
+**Устанавливать обновления автоматически** — отдельная галочка в меню, по умолчанию снята, доступна только при включённой проверке. Если её включить, найденная версия ставится сама:
+
+- в Windows и на Mac — после минуты без клавиатуры и мыши;
+- в Linux — сразу.
+
+Новых обращений в сеть она не добавляет. Версии из winget, Scoop, Microsoft Store и Homebrew обновляет их источник.
 
 ## Поля паролей
 
 В Windows FastRevers пропускает классические поля паролей. Поля паролей в браузерах он не распознаёт, но слово исправляется только после пробела, а в паролях пробелов обычно нет. На Mac нажатия в полях паролей скрывает от программ сама система.
+
+В Linux поля паролей не распознаются ни в каких программах. Служба видит нажатия и там, но слово исправляется только после пробела, в паролях пробелов обычно нет, и нажатия нигде не сохраняются. В GNOME и KDE под Wayland FastRevers не знает и программу на переднем плане. Поэтому там на время ввода паролей можно выключить автопереключение в меню или исправлять слова только вручную.
 
 ## Сторонние сервисы
 
@@ -83,7 +100,7 @@ This program will not transfer any information to other networked systems unless
 
 ## Как удалить программу и её данные
 
-Пошагово — в README, раздел [«Удаление»](README.md#удаление) для Windows и для macOS. Версия из Microsoft Store удаляется через «Параметры → Приложения» вместе со всеми своими данными. Расширение для браузеров — см. раздел [«Расширение для браузеров»](#расширение-для-браузеров).
+Пошагово — в README, раздел [«Удаление»](README.md#удаление) для Windows и для macOS. Версия из Microsoft Store удаляется через «Параметры → Приложения» вместе со всеми своими данными. В Linux — `sudo sh /opt/fastrevers/uninstall.sh`. Скрипт удаляет программу, службу, автозапуск, журнал и кэш обновлений. Ваши настройки и исключения в `~/.config/fastrevers` остаются: удалите эту папку сами, если они не нужны. Расширение для браузеров — см. раздел [«Расширение для браузеров»](#расширение-для-браузеров).
 
 ## Изменения
 
@@ -95,7 +112,7 @@ This program will not transfer any information to other networked systems unless
 
 [Русский](#конфиденциальность-fastrevers) · **English**
 
-Version of 12 December 2026, for FastRevers 2.4 and the FastRevers browser extension 1.0 (see [Browser extension](#browser-extension)). Before version 2.2 the app was called LiteSwitcher, and LS before 2.1. Earlier versions are in this file's git history.
+Version of 15 December 2026, for FastRevers 2.4 (Windows, macOS, Linux) and the FastRevers browser extension 1.0 (see [Browser extension](#browser-extension)). Before version 2.2 the app was called LiteSwitcher, and LS before 2.1. Earlier versions are in this file's git history.
 
 ## Who is responsible
 
@@ -104,15 +121,23 @@ FastRevers is free, open-source software (MIT License) by [U-Said](https://githu
 ## What the app processes on your device
 
 - **The keys of the current word.** FastRevers keeps them in memory only, at most 100 keys, to tell whether the word was typed in the wrong layout. The word is forgotten on Enter, Tab, arrows, a mouse click, a window switch and keyboard shortcuts (Ctrl, Alt, Win; Cmd on a Mac). Keystrokes are never written to disk.
-- **Selected text when you convert it by hand.** To convert selected text FastRevers copies it via the clipboard, like Ctrl+C (Cmd+C on a Mac), and then restores the previous clipboard contents. The selection is copied by the app you are working in, so if Windows clipboard history (Win+V) or its sync is on, the copied fragment may be saved there; on a Mac, in clipboard managers and Universal Clipboard. The converted text is marked so that it is not.
-- **The name of the active app** (the process name on Windows, the bundle id on a Mac), only to check it against the exceptions list and to leave terminals alone. It is not stored.
+- **On Linux a system service reads the keys.** The service `fastreversd` runs with administrator rights (root) and starts with the computer; this is the only way the app works the same on X11 and Wayland. It receives the key presses of every keyboard of the computer in every app, password fields included: Linux gives no way to tell them apart (see “Password fields”). It does not intercept or delay them. As on other systems, it keeps only the keys of the current word in memory and never writes them to disk or to any log. It types the fix through its own virtual keyboard (`/dev/uinput`). The service helps only the user who is at the screen. To that user's session helper it passes only a word whose fix you undid, so that it is added to the exceptions. The service goes online only to install an update (see “Checking for a new version”). The helper `fastrevers` runs as you: it reads and switches the layout through your desktop and shows the icon and its menu.
+- **Selected text when you convert it, change its case or transliterate it (Windows and Mac).** To do this FastRevers copies it via the clipboard, like Ctrl+C (Cmd+C on a Mac), and then restores the previous clipboard contents. The selection is copied by the app you are working in, so if Windows clipboard history (Win+V) or its sync is on, the copied fragment may be saved there; on a Mac, in clipboard managers and Universal Clipboard. The converted text is marked so that it is not. Linux has no conversion of selected text.
+- **The name of the active app** (the process name on Windows, the bundle id on a Mac), only to check it against the exceptions list and to leave terminals alone. It is not stored. On Linux, the window class, and only on X11, Sway and Hyprland; under Wayland in GNOME and KDE the app in front is not known.
 
 ## What is written to disk, and where
 
-- **Settings.** `FastRevers.ini` on Windows; the app's preferences on a Mac (`defaults`, domain `io.github.u-said.ls`).
-- **Exceptions**, the file `exceptions.txt`. Words whose fix you undid are added to it as plain text, together with lines you add yourself. It may contain names and other words you typed.
-- **Location.** On Windows, next to `FastRevers.exe`, or `%APPDATA%\FastRevers` if that folder is read-only. In the Microsoft Store version, the package's data folder (`%LOCALAPPDATA%\Packages\<package>\LocalState`). On a Mac, `~/Library/Application Support/FastRevers`. If the folder is synced to a cloud service (OneDrive, iCloud Drive and the like), these files end up in that service. That is why it is better to keep the app in a folder that is not synced, such as `%LOCALAPPDATA%\Programs\FastRevers`.
-- **Start at login.** Only if you turn it on in the menu, or if it is carried over from an earlier version (LiteSwitcher or LS) where it was on. On Windows it is the `FastRevers` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; in the Store version, the Store's own startup mechanism. On a Mac, the file `~/Library/LaunchAgents/io.github.u-said.ls.plist`.
+- **Settings.** `FastRevers.ini` on Windows; the app's preferences on a Mac (`defaults`, domain `io.github.u-said.ls`). On Windows `FastRevers.ini` also keeps the shortcuts and options you choose (sections `[Keys]`, `[Options]`). On Linux, the file `~/.config/fastrevers/settings.ini` keeps the same options and the time of the last update check.
+- **Exceptions**, the file `exceptions.txt`. Words whose fix you undid are added to it as plain text, together with lines you add yourself. If undoing a fix with Backspace is on, a word undone that way is added to this file too. It may contain names and other words you typed.
+- **Location.** On Windows, next to `FastRevers.exe`, or `%APPDATA%\FastRevers` if that folder is read-only. In the Microsoft Store version, the package's data folder (`%LOCALAPPDATA%\Packages\<package>\LocalState`). On a Mac, `~/Library/Application Support/FastRevers`. If the folder is synced to a cloud service (OneDrive, iCloud Drive and the like), these files end up in that service. That is why it is better to keep the app in a folder that is not synced, such as `%LOCALAPPDATA%\Programs\FastRevers`. On Linux, `~/.config/fastrevers`; the temporary file `version.json.tmp` is deleted right after the check.
+- **System files on Linux.** The installer puts the app in `/opt/fastrevers` and creates:
+  - the service entry (`/etc/systemd/system/fastrevers.service`, or in `/etc/init.d` or `/etc/sv`);
+  - `/etc/modules-load.d/fastrevers.conf` (the virtual keyboard module);
+  - the icon's autostart entry `/etc/xdg/autostart/fastrevers.desktop`;
+  - icons in `/usr/share/icons/hicolor`.
+
+  The update log `/var/log/fastrevers-update.log` contains only version numbers and the result, no typed text. A downloaded update is kept in `/var/cache/fastrevers` and deleted after installing.
+- **Start at login.** Only if you turn it on in the menu, or if it is carried over from an earlier version (LiteSwitcher or LS) where it was on. On Windows it is the `FastRevers` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; in the Store version, the Store's own startup mechanism. On a Mac, the file `~/Library/LaunchAgents/io.github.u-said.ls.plist`. On Linux the service and the icon always start; the installer sets them up. To stop this, remove the app (see “Removing the app and its data”).
 
 ## What the app does not have
 
@@ -122,11 +147,20 @@ This program will not transfer any information to other networked systems unless
 
 ## Checking for a new version
 
-If you allowed it (in the window at first start or with “Check for updates” in the menu), every 12 hours FastRevers downloads a small file with the latest version number from fastrevers.com. The request contains no keystrokes, text, settings or identifiers: the website receives only your IP address and the fact that the request comes from FastRevers. The website is served by Cloudflare (see “Website fastrevers.com”); the author sees only the total number of requests. If a new version is out, FastRevers tells you. When you press “Update”, it downloads the new version from github.com (GitHub receives the download under its own policy) and verifies its checksum. If you installed FastRevers with winget, Scoop or Homebrew, it shows the update command instead. To turn checking off, untick “Check for updates” in the menu. The Microsoft Store version does not go online itself: the Store updates it.
+If you allowed it (in the window at first start or with “Check for updates” in the menu), every 12 hours FastRevers downloads a small file with the latest version number from fastrevers.com. The request contains no keystrokes, text, settings or identifiers: the website receives only your IP address and the fact that the request comes from FastRevers. The website is served by Cloudflare (see “Website fastrevers.com”); the author sees only the total number of requests. If a new version is out, FastRevers tells you. When you press “Update”, it downloads the new version from github.com (GitHub receives the download under its own policy) and verifies its checksum. On Linux the helper in your session checks the version; the service, with administrator rights, downloads and installs the update. The network use is the same: the file from fastrevers.com and the archive from github.com, with the checksum verified before installing. If you installed FastRevers with winget, Scoop or Homebrew, it shows the update command instead. To turn checking off, untick “Check for updates” in the menu. The Microsoft Store version does not go online itself: the Store updates it.
+
+**Install updates automatically** is a separate menu option, off by default, available only when checking is on. When it is on, a new version installs by itself:
+
+- on Windows and a Mac, after a minute without keyboard or mouse input;
+- on Linux, at once.
+
+It adds no network requests. Versions from winget, Scoop, Microsoft Store and Homebrew are updated by their source.
 
 ## Password fields
 
 On Windows FastRevers skips classic password boxes. It cannot detect password fields in browsers, but a word is only fixed after Space, and passwords rarely contain spaces. On a Mac the system itself hides keystrokes in password fields from other apps.
+
+On Linux password fields are not recognised in any app. The service sees the keys there too, but a word is only fixed after Space, passwords rarely contain spaces, and keys are never stored. Under Wayland in GNOME and KDE FastRevers also cannot know the app in front. There you can turn auto-switching off in the menu while typing passwords, or fix words by hand only.
 
 ## Third-party services
 
@@ -176,7 +210,7 @@ Neither the app nor the browser extension collects data about anyone, children i
 
 ## Removing the app and its data
 
-Step by step in the README, section [Uninstall](README.md#uninstall), for Windows and macOS. The Microsoft Store version is removed in Settings → Apps together with all its data. For the browser extension, see [Browser extension](#browser-extension).
+Step by step in the README, section [Uninstall](README.md#uninstall), for Windows and macOS. The Microsoft Store version is removed in Settings → Apps together with all its data. On Linux, `sudo sh /opt/fastrevers/uninstall.sh`. It removes the app, the service, the autostart entry, the update log and cache. Your settings and exceptions in `~/.config/fastrevers` stay; delete that folder yourself if you do not need them. For the browser extension, see [Browser extension](#browser-extension).
 
 ## Changes
 
