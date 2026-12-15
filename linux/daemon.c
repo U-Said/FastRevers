@@ -812,12 +812,44 @@ typedef struct { int fd; char path[64]; } Dev;
 static Dev g_dev[MAX_DEV];
 static int g_ndev;
 
+/* What sysfs says about /dev/input/eventN without opening it: 1 = a keyboard or pointer, 0 = something else,
+ * -1 = unknown. Opening some devices is slow: the accelerometer of HP laptops (lis3lv02d) calibrates for about
+ * 17 s in the kernel on every open, so only keyboards and pointers are opened. */
+static int dev_sysfs_kind(const char *path)
+{
+    const char *base = strrchr(path, '/');
+    char sys[128], line[1024];
+    snprintf(sys, sizeof sys, "/sys/class/input/%s/device/capabilities/key", base ? base + 1 : path);
+    FILE *f = fopen(sys, "r");
+    if (!f)
+        return -1;
+    int ok = fgets(line, sizeof line, f) != NULL;
+    fclose(f);
+    if (!ok)
+        return -1;
+    /* hex words, the most significant first, each one kernel "long" */
+    unsigned long words[(KEY_MAX + 1) / (8 * sizeof(long)) + 1];
+    int n = 0;
+    memset(words, 0, sizeof words);
+    for (char *t = strtok(line, " \n"); t && n < (int)(sizeof words / sizeof words[0]); t = strtok(NULL, " \n"))
+        words[n++] = strtoul(t, NULL, 16);
+    unsigned long bits[sizeof words / sizeof words[0]];
+    memset(bits, 0, sizeof bits);
+    for (int i = 0; i < n; i++)
+        bits[i] = words[n - 1 - i];
+    int keyboard = bit_set(bits, KEY_A) && bit_set(bits, KEY_Z) && bit_set(bits, KEY_SPACE);
+    int pointer = bit_set(bits, BTN_LEFT) || bit_set(bits, BTN_TOUCH);
+    return keyboard || pointer;
+}
+
 static int dev_open(const char *path)
 {
     for (int i = 0; i < g_ndev; i++)
         if (!strcmp(g_dev[i].path, path))
             return 0;
     if (g_ndev >= MAX_DEV)
+        return 0;
+    if (dev_sysfs_kind(path) == 0)
         return 0;
     int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0)
