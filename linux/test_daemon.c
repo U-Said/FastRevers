@@ -241,6 +241,9 @@ int main(int argc, char **argv)
     if (connect(sock, (struct sockaddr *)&sa, sizeof sa) < 0) { perror("connect"); return 2; }
     set_layouts("en:us:- ru:ru:-");
     pump(200);
+    /* warm-up: the first key makes the service pick this helper and ask for its state ("R"); on a slow machine
+     * that may take longer than one test, so an English word (left alone) goes first */
+    cur = 0; type("hello "); pump(1500);
     ngot = 0;
 
     cur = 0; type("ghbdtn "); expect("ghbdtn -> привет", 7, "ghbdtn ", 1);
