@@ -275,7 +275,7 @@ typedef struct {
 } Agent;
 static Agent g_ag[MAX_AGENTS];
 static int g_nag, g_cur = -1;  /* g_cur: the helper whose settings are loaded */
-static int g_optAuto = 1, g_optShift = 1;
+static int g_optAuto = 1, g_optShift = 1, g_optBackUndo = 0, g_optTwoCaps = 1;
 static int g_lastOther = -1;   /* the non-English layout used last: the pair for English */
 
 static int (*p_seat_active)(const char *, char **, uid_t *);
@@ -303,7 +303,8 @@ static void state_clear(void)
 {
     layouts_free();
     ls_exc_reset();
-    g_optAuto = g_optShift = 1;
+    g_optAuto = g_optShift = g_optTwoCaps = 1;
+    g_optBackUndo = 0;
     g_lastOther = -1;
 }
 
@@ -360,7 +361,7 @@ static void agent_line(int i, char *line)
     if (line[0] == 'Y' && line[1] == ' ')
         layouts_set(line + 2);
     else if (line[0] == 'T' && line[1] == ' ')
-        sscanf(line + 2, "%d %d", &g_optAuto, &g_optShift);
+        sscanf(line + 2, "%d %d %d %d", &g_optAuto, &g_optShift, &g_optBackUndo, &g_optTwoCaps);
     else if (!strcmp(line, "E"))
         ls_exc_reset();
     else if (line[0] == 'W' && line[1] == ' ')
@@ -634,6 +635,41 @@ static void try_auto(void)
     g_bufLayout = alt;
 }
 
+static int lower_letter(ls_char c) { return (c >= 'a' && c <= 'z') || (c >= 0x430 && c <= 0x45F) || c == 0x491; }
+
+/* Space after a word like "HEllo": retyped as "Hello". Returns 1 when fixed. */
+static int try_two_caps(void)
+{
+    int excluded = 0, cur = current_layout(&excluded);
+    if (cur < 0 || excluded)
+        return 0;
+    if (g_bufLayout >= 0)
+        cur = g_bufLayout;
+    ls_char t[MAX_KEYS + 1], low[MAX_KEYS + 1];
+    int n = render(cur, g_buf, g_len, t);
+    if (n != g_len || n < 4)
+        return 0;
+    memcpy(low, t, (size_t)n * sizeof(ls_char));
+    ls_lower_str(low, n);
+    for (int i = 0; i < n; i++) {
+        if (!lower_letter(low[i]))
+            return 0;
+        if ((i < 2) != (low[i] != t[i]))  /* exactly two capitals, then only small letters */
+            return 0;
+    }
+    if (ls_exc_has_word(low, n))
+        return 0;
+    Key keys[MAX_KEYS + 1];
+    memcpy(keys, g_buf, (size_t)g_len * sizeof(Key));
+    keys[1].shift = (uint8_t)g_caps;  /* a small letter: Shift only when Caps Lock is on */
+    keys[g_len] = (Key){KEY_SPACE, 0, 0};
+    if (!retype(n + 1, keys, g_len + 1, cur))
+        return 0;
+    g_buf[1].shift = keys[1].shift;
+    push_key(KEY_SPACE, 0);
+    return 1;
+}
+
 /* Pause / double Shift: retype the last word in the other layout (again: back). */
 static void manual_convert(void)
 {
@@ -729,6 +765,12 @@ static void on_key(int code, int value)
     }
     int shift = g_shiftDown[0] || g_shiftDown[1];
     if (code == KEY_BACKSPACE) {
+        if (g_optBackUndo && g_lastAuto[0] && ends_with_space()) {
+            /* Backspace right after an auto-fix: it erased the Space, the word comes back as typed */
+            g_len--;
+            manual_convert();
+            return;
+        }
         if (g_len)
             g_len--;
         g_lastAuto[0] = 0;
@@ -749,6 +791,8 @@ static void on_key(int code, int value)
                     return;  /* fixed; the Space is in the buffer */
             }
         }
+        if (!ends_with_space() && g_optTwoCaps && try_two_caps())
+            return;
         push_key(KEY_SPACE, 0);
         return;
     }

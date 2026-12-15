@@ -21,7 +21,7 @@
 #include "proto.h"
 
 static int kb = -1, out = -1, sock = -1, cur = 0, fails = 0;
-static char learned[256], layouts[128];
+static char learned[256], layouts[128], options[32] = "T 1 1 0 1";
 
 static void say(const char *s);
 static void send_state(void)
@@ -29,7 +29,7 @@ static void send_state(void)
     char y[160];
     snprintf(y, sizeof y, "Y %s", layouts);
     say(y);
-    say("T 1 1");
+    say(options);
     say("E");
     if (learned[0]) {
         char w[300];
@@ -262,6 +262,18 @@ int main(int argc, char **argv)
     type(" ");
     ngot = 0;
     cur = 0; type("rfhnf "); expect("the same word typed at normal speed is fixed", 6, "rfhnf ", 1);
+
+    cur = 0; type("HEllo "); expect("TWo capitals: HEllo -> Hello", 6, "^hello ", 0);
+    snprintf(options, sizeof options, "T 1 1 1 1");
+    say(options);
+    pump(100);
+    cur = 0; type("ckjdj "); expect("auto-fix before Backspace", 6, "ckjdj ", 1);
+    key(KEY_BACKSPACE, 1); key(KEY_BACKSPACE, 0);
+    expect("Backspace right after the fix brings the word back", 5, "ckjdj", 0);
+    printf("%s learned word: %s\n", !strcmp(learned, "ckjdj") ? "ok  " : "FAIL", learned);
+    if (strcmp(learned, "ckjdj")) fails++;
+    type(" ");
+    ngot = 0;
 
     set_layouts("en:us:- uk:ua:-");
     pump(200); ngot = 0;

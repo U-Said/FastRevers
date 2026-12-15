@@ -56,7 +56,7 @@ const char kTerminals[] =
 
 enum : UINT { WM_TRAY = WM_APP + 1, WM_LS_RUN, WM_LS_HELLO, WM_LS_CHECKED, WM_LS_DOWNLOADED };
 enum : UINT { IDM_AUTO = 100, IDM_SHIFT, IDM_STARTUP, IDM_EXCEPTIONS, IDM_RELOAD, IDM_EXIT, IDM_DONATE, IDM_PRIVACY,
-              IDM_UPD_CHECK, IDM_UPD_NOW, IDM_UPD_INSTALL };
+              IDM_UPD_CHECK, IDM_UPD_NOW, IDM_UPD_INSTALL, IDM_UPD_AUTO, IDM_SETTINGS };
 constexpr UINT_PTR kTimerExceptions = 1, kTimerUpdate = 2, kTimerConsent = 3;
 constexpr long long kUpdateEvery = 12 * 3600;  // seconds between checks (the owner's rule: at least every 12 h)
 constexpr ULONGLONG kUpdateNotBefore = 2 * 60 * 1000;  // ms after start: the check never runs at startup
@@ -68,7 +68,7 @@ struct Key {
 
 // Work decided inside the keyboard hook and carried out right after it returns.
 struct Action {
-    bool selection;      // fix the selected text instead of retyping
+    int selection;       // work on the selected text instead of retyping: one of the Sel values below
     int erase;           // characters to delete
     std::wstring text;   // text to type instead
     WORD tail;           // key to send afterwards (the Space that triggered the fix), 0 for none
@@ -87,6 +87,24 @@ bool g_closedOld, g_adoptedFiles, g_adoptedStartup;  // what was taken over from
 const wchar_t *g_oldExe;                             // and the file name of that version
 std::wstring g_exe, g_dir, g_ini, g_exc;
 bool g_optAuto = true, g_optShift = true;
+bool g_optBackUndo = false;  // Backspace right after an auto-fix brings the word back
+bool g_optTwoCaps = true;    // "HEllo" -> "Hello" after Space
+bool g_optSound = false;     // a short sound on every fix
+
+// What a hotkey does with the selected text (Action::selection).
+enum Sel { SEL_NONE, SEL_LAYOUT, SEL_CASE, SEL_TRANSLIT };
+// Hotkeys: virtual key + modifiers (HOTKEYF_SHIFT 1, HOTKEYF_CONTROL 2, HOTKEYF_ALT 4), as the hotkey control gives
+// them; 0 = none. Kept in FastRevers.ini, [Keys], as mods * 256 + vk.
+enum Hk { HK_WORD, HK_SEL, HK_CASE, HK_TRANSLIT, HK_COUNT };
+const wchar_t *const kHkNames[HK_COUNT] = {L"FixWord", L"FixSelection", L"ChangeCase", L"Translit"};
+const WORD kHkDefaults[HK_COUNT] = {VK_PAUSE, (HOTKEYF_SHIFT << 8) | VK_PAUSE, (HOTKEYF_ALT << 8) | VK_PAUSE, 0};
+WORD g_hk[HK_COUNT];
+// A key that switches the layout by a single press (in addition to the Windows shortcut).
+enum SwitchKey { SWK_NONE, SWK_CAPS, SWK_RCTRL, SWK_COUNT };
+int g_switchKey = SWK_NONE;
+HWND g_settingsWnd = nullptr;  // while it is in front, the hook leaves all keys alone (hotkeys are being set)
+bool g_rctrlDown = false, g_rctrlClean = false;
+DWORD g_rctrlDownAt = 0;
 FILETIME g_excTime{};
 NOTIFYICONDATAW g_nid{};
 
@@ -242,6 +260,29 @@ bool ReadOption(const wchar_t *name, int def)
 void WriteOption(const wchar_t *name, bool value)
 {
     WritePrivateProfileStringW(L"Options", name, value ? L"1" : L"0", g_ini.c_str());
+}
+
+void LoadKeyOptions()
+{
+    for (int i = 0; i < HK_COUNT; i++)
+        g_hk[i] = (WORD)GetPrivateProfileIntW(L"Keys", kHkNames[i], kHkDefaults[i], g_ini.c_str());
+    g_switchKey = (int)GetPrivateProfileIntW(L"Keys", L"SwitchLayout", SWK_NONE, g_ini.c_str());
+    if (g_switchKey < 0 || g_switchKey >= SWK_COUNT) g_switchKey = SWK_NONE;
+    g_optBackUndo = ReadOption(L"BackspaceUndo", 0);
+    g_optTwoCaps = ReadOption(L"TwoCapitals", 1);
+    g_optSound = ReadOption(L"Sound", 0);
+}
+
+void SaveKeyOptions()
+{
+    for (int i = 0; i < HK_COUNT; i++)
+        WritePrivateProfileStringW(L"Keys", kHkNames[i], std::to_wstring(g_hk[i]).c_str(), g_ini.c_str());
+    WritePrivateProfileStringW(L"Keys", L"SwitchLayout", std::to_wstring(g_switchKey).c_str(), g_ini.c_str());
+    WriteOption(L"Auto", g_optAuto);
+    WriteOption(L"DoubleShift", g_optShift);
+    WriteOption(L"BackspaceUndo", g_optBackUndo);
+    WriteOption(L"TwoCapitals", g_optTwoCaps);
+    WriteOption(L"Sound", g_optSound);
 }
 
 // ------------------------------------------------------------------ exceptions
@@ -465,10 +506,13 @@ void SendCtrl(WORD vk)
 {
     std::vector<INPUT> in;
     WORD ctrl = (WORD)MapVirtualKeyW(VK_CONTROL, MAPVK_VK_TO_VSC), sc = (WORD)MapVirtualKeyW(vk, MAPVK_VK_TO_VSC);
-    // A Shift still held (Shift+Pause) would turn Ctrl+C into Ctrl+Shift+C.
+    // A Shift or Alt still held (Shift+Pause, Alt+Pause) would turn Ctrl+C into Ctrl+Shift+C or Ctrl+Alt+C.
     if (GetAsyncKeyState(VK_LSHIFT) & 0x8000) AddKey(in, VK_LSHIFT, 0x2A, KEYEVENTF_KEYUP);
     if (GetAsyncKeyState(VK_RSHIFT) & 0x8000) AddKey(in, VK_RSHIFT, 0x36, KEYEVENTF_KEYUP);
     AddKey(in, VK_CONTROL, ctrl, 0);
+    // Alt is let go while Ctrl is down, so the program does not open its menu bar
+    if (GetAsyncKeyState(VK_LMENU) & 0x8000) AddKey(in, VK_LMENU, 0x38, KEYEVENTF_KEYUP);
+    if (GetAsyncKeyState(VK_RMENU) & 0x8000) AddKey(in, VK_RMENU, 0x38, KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY);
     AddKey(in, vk, sc, 0);
     AddKey(in, vk, sc, KEYEVENTF_KEYUP);
     AddKey(in, VK_CONTROL, ctrl, KEYEVENTF_KEYUP);
@@ -593,14 +637,68 @@ void SetClipText(const std::wstring &s)
     CloseClipboard();
 }
 
-void ConvertSelection()
+// Cyrillic to Latin letters (Russian and Ukrainian), lower case.
+const wchar_t *TranslitOf(wchar_t c)
+{
+    static const wchar_t *const ru[] = {L"a", L"b", L"v", L"g", L"d", L"e", L"zh", L"z", L"i", L"y", L"k", L"l",
+                                        L"m", L"n", L"o", L"p", L"r", L"s", L"t", L"u", L"f", L"kh", L"ts", L"ch",
+                                        L"sh", L"shch", L"", L"y", L"", L"e", L"yu", L"ya"};
+    if (c >= 0x430 && c <= 0x44F) return ru[c - 0x430];
+    switch (c) {
+    case 0x451: return L"yo";  // ё
+    case 0x454: return L"ye";  // є
+    case 0x456: return L"i";   // і
+    case 0x457: return L"yi";  // ї
+    case 0x491: return L"g";   // ґ
+    }
+    return nullptr;
+}
+
+std::wstring Translit(const std::wstring &s)
+{
+    std::wstring out;
+    for (size_t i = 0; i < s.size(); i++) {
+        wchar_t c = s[i], low = c;
+        bool upper = IsCharUpperW(c) != 0;
+        if (upper) CharLowerBuffW(&low, 1);
+        const wchar_t *t = TranslitOf(low);
+        if (!t) {
+            out += c;
+            continue;
+        }
+        std::wstring part = t;
+        if (upper && !part.empty()) {
+            // a word in capitals stays in capitals: ЖУК -> ZHUK, Жук -> Zhuk
+            bool allCaps = (i + 1 < s.size() && IsCharUpperW(s[i + 1])) || (i > 0 && IsCharUpperW(s[i - 1]));
+            if (allCaps)
+                CharUpperBuffW(part.data(), (DWORD)part.size());
+            else
+                CharUpperBuffW(part.data(), 1);
+        }
+        out += part;
+    }
+    return out;
+}
+
+std::wstring ChangeCase(std::wstring s)
+{
+    bool anyLower = std::any_of(s.begin(), s.end(), [](wchar_t c) { return IsCharLowerW(c) != 0; });
+    if (anyLower)
+        CharUpperBuffW(s.data(), (DWORD)s.size());
+    else
+        CharLowerBuffW(s.data(), (DWORD)s.size());
+    return s;
+}
+
+// Copies the selection, changes it (layout, case or transliteration), pastes it back, restores the clipboard.
+void ConvertSelection(int mode)
 {
     if (g_selBusy) return;
     g_selBusy = true;
     HWND target;
     HKL en, ru;
     FindLayouts(FocusLayout(&target), &en, &ru);
-    if (en && ru) {
+    if ((en && ru) || mode != SEL_LAYOUT) {
         std::vector<ClipItem> saved = SaveClipboard();
         if (OpenClip()) {
             EmptyClipboard();
@@ -615,10 +713,15 @@ void ConvertSelection()
             return !text.empty();
         });
         if (!text.empty()) {
-            bool toRu = ls_latin_wins((const ls_char *)text.data(), (int)text.size()) != 0;
-            SetClipText(MapText(text, en, ru, toRu));
-            SendCtrl('V');
-            SwitchLayout(target, toRu ? ru : en);
+            if (mode == SEL_LAYOUT) {
+                bool toRu = ls_latin_wins((const ls_char *)text.data(), (int)text.size()) != 0;
+                SetClipText(MapText(text, en, ru, toRu));
+                SendCtrl('V');
+                SwitchLayout(target, toRu ? ru : en);
+            } else {
+                SetClipText(mode == SEL_CASE ? ChangeCase(text) : Translit(text));
+                SendCtrl('V');
+            }
             Pump(300, [] { return false; });  // let the program paste before the clipboard is restored
         }
         RestoreClipboard(saved);
@@ -632,11 +735,12 @@ void RunActions()
         Action a = std::move(g_actions.front());
         g_actions.pop_front();
         if (a.selection) {
-            ConvertSelection();
+            ConvertSelection(a.selection);
             continue;
         }
         SendText(a.erase, a.text, a.tail);
         SwitchLayout(a.target, a.hkl);
+        if (g_optSound) MessageBeep(MB_OK);
         if (!a.learn.empty()) AddException(a.learn);
     }
 }
@@ -678,7 +782,7 @@ void ManualConvert()
 {
     bool any = std::any_of(g_buf.begin(), g_buf.end(), [](const Key &k) { return k.vk != VK_SPACE; });
     if (!any) {
-        Queue({true});
+        Queue({SEL_LAYOUT});
         return;
     }
     HWND target;
@@ -723,12 +827,85 @@ bool TryAuto()
     return true;
 }
 
+// Space after a word like "HEllo": true when it gets fixed to "Hello".
+bool TryTwoCaps()
+{
+    if (g_fgExcluded) return false;
+    HWND target;
+    HKL cur = FocusLayout(&target);
+    if (g_bufLayout) cur = g_bufLayout;
+    if (IsPasswordBox(target)) return false;
+    std::wstring w = Render(g_buf, cur);
+    if (w.size() < 4) return false;
+    for (size_t i = 0; i < w.size(); i++) {
+        bool up = IsCharUpperW(w[i]) != 0, low = IsCharLowerW(w[i]) != 0;
+        if (i < 2 ? !up : !low) return false;  // exactly two capitals, then only small letters
+    }
+    std::wstring low = Lower(w);
+    if (ls_exc_has_word((const ls_char *)low.data(), (int)low.size())) return false;
+    Queue({SEL_NONE, (int)w.size(), w.substr(0, 1) + low.substr(1), VK_SPACE, target, cur, L""});
+    PushKey(VK_SPACE, 0x39, false);
+    return true;
+}
+
+void SwitchByKey()
+{
+    HWND target;
+    HKL cur = FocusLayout(&target);
+    SwitchLayout(target, NextLayout(cur));
+    ClearBuf();
+}
+
+// The hotkeys set in the settings window; true when one was pressed (the key is then swallowed).
+bool OnHotkey(DWORD vk)
+{
+    if (Held(VK_LWIN) || Held(VK_RWIN)) return false;  // Win+Pause and the like belong to Windows
+    WORD mods = (Held(VK_SHIFT) ? HOTKEYF_SHIFT : 0) | (Held(VK_CONTROL) ? HOTKEYF_CONTROL : 0) |
+                (Held(VK_MENU) ? HOTKEYF_ALT : 0);
+    WORD k = (WORD)((mods << 8) | (vk & 0xFF));
+    // Ctrl+Pause comes as VK_CANCEL: it is the same key
+    WORD k2 = vk == VK_CANCEL ? (WORD)((mods << 8) | VK_PAUSE) : k;
+    for (int i = 0; i < HK_COUNT; i++) {
+        if (!g_hk[i] || (g_hk[i] != k && g_hk[i] != k2)) continue;
+        switch (i) {
+        case HK_WORD: ManualConvert(); break;
+        case HK_SEL: Queue({SEL_LAYOUT}); break;
+        case HK_CASE: Queue({SEL_CASE}); break;
+        case HK_TRANSLIT: Queue({SEL_TRANSLIT}); break;
+        }
+        return true;
+    }
+    return false;
+}
+
 // true = swallow the key
 bool OnKey(DWORD vk, DWORD sc, bool down)
 {
+    if (g_settingsWnd && GetForegroundWindow() == g_settingsWnd) return false;
+    if (vk == VK_CAPITAL && g_switchKey == SWK_CAPS && !Held(VK_SHIFT)) {
+        // Caps Lock switches the layout; Shift+Caps Lock still turns capitals on and off
+        bool repeat = down && g_capsDown;
+        g_capsDown = down;
+        if (down && !repeat) SwitchByKey();
+        return true;
+    }
     if (vk == VK_CAPITAL) {
         if (down && !g_capsDown) g_caps = !g_caps;
         g_capsDown = down;
+    }
+    if (vk == VK_RCONTROL && g_switchKey == SWK_RCTRL) {
+        DWORD now = GetTickCount();
+        if (down) {
+            if (!g_rctrlDown) {  // not auto-repeat
+                g_rctrlDown = true;
+                g_rctrlClean = !Held(VK_LCONTROL) && !Held(VK_SHIFT) && !Held(VK_MENU);
+                g_rctrlDownAt = now;
+            }
+        } else {
+            if (g_rctrlClean && now - g_rctrlDownAt <= kTapMaxHold) SwitchByKey();
+            g_rctrlDown = g_rctrlClean = false;
+        }
+        return false;
     }
     if (vk == VK_LSHIFT || vk == VK_RSHIFT || vk == VK_SHIFT) {
         int side = vk == VK_RSHIFT ? 1 : 0;
@@ -766,14 +943,9 @@ bool OnKey(DWORD vk, DWORD sc, bool down)
     case VK_MENU: case VK_LMENU: case VK_RMENU:
     case VK_LWIN: case VK_RWIN:
         return false;
-    case VK_PAUSE:
-        if (Held(VK_CONTROL) || Held(VK_MENU) || Held(VK_LWIN) || Held(VK_RWIN)) return false;  // Win+Pause etc.
-        if (Held(VK_SHIFT))
-            Queue({true});
-        else
-            ManualConvert();
-        return true;
     }
+    g_rctrlClean = false;  // Right Ctrl was a part of a shortcut, not a press of its own
+    if (OnHotkey(vk)) return true;
     HWND fg = GetForegroundWindow();
     if (fg != g_lastFg) {
         g_lastFg = fg;
@@ -785,6 +957,12 @@ bool OnKey(DWORD vk, DWORD sc, bool down)
         return false;
     }
     if (vk == VK_BACK) {
+        if (g_optBackUndo && !g_lastAuto.empty() && EndsWithSpace()) {
+            // Backspace right after an auto-fix: it deletes the Space, then the word comes back as typed
+            g_buf.pop_back();
+            ManualConvert();
+            return false;
+        }
         if (!g_buf.empty()) g_buf.pop_back();
         g_lastAuto.clear();
         return false;
@@ -792,6 +970,7 @@ bool OnKey(DWORD vk, DWORD sc, bool down)
     if (vk == VK_SPACE) {
         if (g_buf.empty()) return false;
         if (!EndsWithSpace() && g_optAuto && TryAuto()) return true;
+        if (!EndsWithSpace() && g_optTwoCaps && TryTwoCaps()) return true;
         PushKey(VK_SPACE, 0x39, false);
         return false;
     }
@@ -1101,6 +1280,9 @@ long long g_updLast = 0;     // time of the last check (seconds since 1970)
 std::string g_updLatest;     // newer version found, empty if none
 std::string g_updJson;       // version.json it came from (holds the SHA-256 of the archives)
 bool g_updBusy = false;      // a check or a download is running
+int g_updAuto = 0;           // the menu tick "Install updates automatically"; off: a balloon offers the update
+bool g_updPending = false;   // found by a scheduled check, waits to be installed by itself
+bool g_updQuiet = false;     // the running download was started by itself: a balloon, not a window, if it fails
 bool g_justUpdated = false;  // started by the previous version after it replaced itself
 ULONGLONG g_startTick = 0;
 
@@ -1113,12 +1295,14 @@ void LoadUpdateOptions()
     wchar_t buf[32];
     GetPrivateProfileStringW(L"Update", L"Last", L"0", buf, 32, g_ini.c_str());
     g_updLast = _wtoi64(buf);
+    g_updAuto = GetPrivateProfileIntW(L"Update", L"Auto", 0, g_ini.c_str()) ? 1 : 0;
 }
 
 void SaveUpdateOptions()
 {
     WritePrivateProfileStringW(L"Update", L"Check", g_updOn > 0 ? L"1" : L"0", g_ini.c_str());
     WritePrivateProfileStringW(L"Update", L"Last", std::to_wstring(g_updLast).c_str(), g_ini.c_str());
+    WritePrivateProfileStringW(L"Update", L"Auto", g_updAuto ? L"1" : L"0", g_ini.c_str());
 }
 
 // A window with our own buttons; returns the id of the button pressed.
@@ -1198,6 +1382,20 @@ void UpdateBalloon()
 
 void InstallUpdate();
 
+// Installs a found update by itself, but only when nobody has touched the keyboard or mouse for a minute:
+// FastRevers restarts in a second and must not do it in the middle of a word.
+void TryAutoInstall()
+{
+    if (!g_updPending || g_updBusy) return;
+#ifndef LS_TEST_UPDATE
+    LASTINPUTINFO li{sizeof(li)};
+    if (GetLastInputInfo(&li) && GetTickCount() - li.dwTime < 60 * 1000) return;
+#endif
+    g_updPending = false;
+    g_updQuiet = true;
+    InstallUpdate();
+}
+
 void OnChecked(CheckJob *job)
 {
     g_updBusy = false;
@@ -1211,8 +1409,11 @@ void OnChecked(CheckJob *job)
             if (Ask(title.c_str(), T(L"У вас версия " TEXT(LS_VERSION) L".", L"You have version " TEXT(LS_VERSION) L"."),
                     b, 2, IDYES) == IDYES)
                 InstallUpdate();
+        } else if (g_updAuto && GetChannel() == Channel::Portable) {
+            g_updPending = true;  // installed by itself (TryAutoInstall); the new version then says so in a balloon
+            TryAutoInstall();
         } else {
-            UpdateBalloon();
+            UpdateBalloon();  // the pop-up: a click on it installs the update
 #ifdef LS_TEST_UPDATE
             if (!TestEnv(L"FR_AUTO_INSTALL").empty()) InstallUpdate();
 #endif
@@ -1236,6 +1437,10 @@ void OnUpdateTimer()
 #else
     if (g_updOn != 1 || g_updBusy) return;
 #endif
+    if (g_updPending) {
+        TryAutoInstall();
+        return;
+    }
     long long now = (long long)time(nullptr);
     if (now - g_updLast >= kUpdateEvery || now < g_updLast) StartCheck(false);
 }
@@ -1298,6 +1503,11 @@ DWORD WINAPI DownloadThread(void *param)
 
 void UpdateFailed(const wchar_t *why)
 {
+    if (g_updQuiet) {  // started by itself: the usual pop-up instead of a window; the menu still offers it
+        g_updQuiet = false;
+        UpdateBalloon();
+        return;
+    }
     std::wstring text = std::wstring(why) +
                         T(L"\n\nМожно скачать новую версию со страницы выпусков на GitHub.",
                           L"\n\nYou can download the new version from the releases page on GitHub.");
@@ -1322,8 +1532,9 @@ void InstallUpdate()
         break;
     }
     g_updBusy = true;
-    Balloon(T(L"Обновление FastRevers", L"Updating FastRevers"),
-            T(L"Скачиваю новую версию с github.com…", L"Downloading the new version from github.com…"));
+    if (!g_updQuiet)
+        Balloon(T(L"Обновление FastRevers", L"Updating FastRevers"),
+                T(L"Скачиваю новую версию с github.com…", L"Downloading the new version from github.com…"));
     auto *job = new DownloadJob{g_updLatest, g_updJson, {}, nullptr};
     if (HANDLE t = CreateThread(nullptr, 0, DownloadThread, job, 0, nullptr)) {
         CloseHandle(t);
@@ -1368,6 +1579,239 @@ void OnDownloaded(DownloadJob *job)
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     DestroyWindow(g_wnd);  // the new copy waits for this one to exit before it starts
+}
+
+// ------------------------------------------------------------------ settings window
+enum : int { IDC_HK = 300, IDC_HK_CLEAR = 310, IDC_SHIFT = 320, IDC_SWITCH, IDC_AUTO, IDC_BACKUNDO, IDC_TWOCAPS,
+             IDC_SOUND, IDC_DEFAULTS, IDC_OK, IDC_CANCEL };
+const wchar_t kSettingsClass[] = L"FR_Settings";
+HFONT g_settingsFont;
+
+// Name of a hotkey as it is shown: "Shift + Pause", "Ctrl + Alt + T"; "None" for 0.
+std::wstring HotkeyText(WORD hk)
+{
+    if (!LOBYTE(hk)) return T(L"Нет", L"None");
+    std::wstring s;
+    BYTE mods = HIBYTE(hk), vk = LOBYTE(hk);
+    if (mods & HOTKEYF_CONTROL) s += L"Ctrl + ";
+    if (mods & HOTKEYF_ALT) s += L"Alt + ";
+    if (mods & HOTKEYF_SHIFT) s += L"Shift + ";
+    switch (vk) {
+    case VK_PAUSE: case VK_CANCEL: return s + L"Pause";
+    case VK_SCROLL: return s + L"Scroll Lock";
+    case VK_SNAPSHOT: return s + L"Print Screen";
+    case VK_SPACE: return s + T(L"Пробел", L"Space");
+    }
+    UINT sc = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC);
+    bool ext = (vk >= VK_PRIOR && vk <= VK_DOWN) || vk == VK_INSERT || vk == VK_DELETE || vk == VK_DIVIDE ||
+               vk == VK_APPS;
+    wchar_t name[64] = L"";
+    if (!sc || !GetKeyNameTextW((LONG)((sc << 16) | (ext ? 1 << 24 : 0)), name, 64)) swprintf_s(name, L"0x%02X", vk);
+    return s + name;
+}
+
+// The field where a hotkey is pressed. Tab, Enter and Esc keep their dialog meaning; Backspace clears it.
+LRESULT CALLBACK HotkeyFieldProc(HWND w, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR)
+{
+    switch (msg) {
+    case WM_GETDLGCODE:
+        if (lp) {
+            WPARAM k = ((const MSG *)lp)->wParam;
+            if (k == VK_TAB || k == VK_RETURN || k == VK_ESCAPE) return 0;
+        }
+        return DLGC_WANTALLKEYS;
+    case WM_KEYDOWN:
+    case WM_SYSKEYDOWN: {
+        WORD vk = (WORD)wp, hk;
+        if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU || vk == VK_LWIN || vk == VK_RWIN) return 0;
+        if ((vk == VK_BACK || vk == VK_DELETE) && !Held(VK_SHIFT) && !Held(VK_CONTROL) && !Held(VK_MENU)) {
+            hk = 0;
+        } else {
+            BYTE mods = (Held(VK_SHIFT) ? HOTKEYF_SHIFT : 0) | (Held(VK_CONTROL) ? HOTKEYF_CONTROL : 0) |
+                        (Held(VK_MENU) ? HOTKEYF_ALT : 0);
+            if (vk == VK_CANCEL) vk = VK_PAUSE;  // Ctrl+Pause
+            // a key that types something (a letter, Space, Enter) works only with Ctrl or Alt: otherwise typing breaks
+            bool types = MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) != 0 || vk == VK_SPACE || vk == VK_RETURN;
+            if (types && !(mods & (HOTKEYF_CONTROL | HOTKEYF_ALT))) {
+                MessageBeep(MB_ICONWARNING);
+                return 0;
+            }
+            hk = (WORD)((mods << 8) | vk);
+        }
+        SetWindowLongPtrW(w, GWLP_USERDATA, hk);
+        SetWindowTextW(w, HotkeyText(hk).c_str());
+        return 0;
+    }
+    case WM_CHAR:
+    case WM_SYSCHAR:
+    case WM_KEYUP:
+    case WM_SYSKEYUP:
+        return 0;  // no typing, no menu on Alt
+    }
+    return DefSubclassProc(w, msg, wp, lp);
+}
+
+void HkSet(HWND field, WORD hk)
+{
+    SetWindowLongPtrW(field, GWLP_USERDATA, hk);
+    SetWindowTextW(field, HotkeyText(hk).c_str());
+}
+
+WORD HkGet(HWND field) { return (WORD)GetWindowLongPtrW(field, GWLP_USERDATA); }
+
+void SettingsShow(HWND w, const WORD *hk, int sw, bool shift, bool autoFix, bool backUndo, bool twoCaps, bool sound)
+{
+    for (int i = 0; i < HK_COUNT; i++) HkSet(GetDlgItem(w, IDC_HK + i), hk[i]);
+    SendDlgItemMessageW(w, IDC_SWITCH, CB_SETCURSEL, sw, 0);
+    CheckDlgButton(w, IDC_SHIFT, shift ? BST_CHECKED : BST_UNCHECKED);
+    CheckDlgButton(w, IDC_AUTO, autoFix ? BST_CHECKED : BST_UNCHECKED);
+    CheckDlgButton(w, IDC_BACKUNDO, backUndo ? BST_CHECKED : BST_UNCHECKED);
+    CheckDlgButton(w, IDC_TWOCAPS, twoCaps ? BST_CHECKED : BST_UNCHECKED);
+    CheckDlgButton(w, IDC_SOUND, sound ? BST_CHECKED : BST_UNCHECKED);
+}
+
+void SettingsApply(HWND w)
+{
+    for (int i = 0; i < HK_COUNT; i++) {
+        g_hk[i] = HkGet(GetDlgItem(w, IDC_HK + i));
+    }
+    int sw = (int)SendDlgItemMessageW(w, IDC_SWITCH, CB_GETCURSEL, 0, 0);
+    g_switchKey = sw >= 0 && sw < SWK_COUNT ? sw : SWK_NONE;
+    g_optShift = IsDlgButtonChecked(w, IDC_SHIFT) == BST_CHECKED;
+    g_optAuto = IsDlgButtonChecked(w, IDC_AUTO) == BST_CHECKED;
+    g_optBackUndo = IsDlgButtonChecked(w, IDC_BACKUNDO) == BST_CHECKED;
+    g_optTwoCaps = IsDlgButtonChecked(w, IDC_TWOCAPS) == BST_CHECKED;
+    g_optSound = IsDlgButtonChecked(w, IDC_SOUND) == BST_CHECKED;
+    SaveKeyOptions();
+    ClearBuf();
+}
+
+LRESULT CALLBACK SettingsProc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg) {
+    case WM_COMMAND: {
+        int id = LOWORD(wp);
+        if (id >= IDC_HK_CLEAR && id < IDC_HK_CLEAR + HK_COUNT) {
+            HkSet(GetDlgItem(w, IDC_HK + id - IDC_HK_CLEAR), 0);
+        } else if (id == IDC_DEFAULTS) {
+            SettingsShow(w, kHkDefaults, SWK_NONE, true, true, false, true, false);
+        } else if (id == IDC_OK || id == IDOK) {
+            SettingsApply(w);
+            DestroyWindow(w);
+        } else if (id == IDC_CANCEL || id == IDCANCEL) {
+            DestroyWindow(w);
+        }
+        return 0;
+    }
+    case WM_CLOSE:
+        DestroyWindow(w);
+        return 0;
+    case WM_DESTROY:
+        g_settingsWnd = nullptr;
+        return 0;
+    }
+    return DefWindowProcW(w, msg, wp, lp);
+}
+
+void ShowSettings()
+{
+    if (g_settingsWnd) {
+        SetForegroundWindow(g_settingsWnd);
+        return;
+    }
+    static bool registered;
+    if (!registered) {
+        WNDCLASSEXW wc{sizeof(wc)};
+        wc.lpfnWndProc = SettingsProc;
+        wc.hInstance = g_inst;
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.hbrBackground = GetSysColorBrush(COLOR_BTNFACE);
+        wc.lpszClassName = kSettingsClass;
+        LoadIconMetric(g_inst, MAKEINTRESOURCEW(IDI_LS), LIM_SMALL, &wc.hIconSm);
+        LoadIconMetric(g_inst, MAKEINTRESOURCEW(IDI_LS), LIM_LARGE, &wc.hIcon);
+        RegisterClassExW(&wc);
+        registered = true;
+    }
+    UINT dpi = GetDpiForSystem();
+    auto S = [dpi](int v) { return MulDiv(v, (int)dpi, 96); };
+    if (g_settingsFont) DeleteObject(g_settingsFont);
+    NONCLIENTMETRICSW ncm{sizeof(ncm)};
+    SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0, dpi);
+    g_settingsFont = CreateFontIndirectW(&ncm.lfMessageFont);
+
+    const int W = 500, pad = 16, rowH = 30;
+    RECT rc{0, 0, S(W), S(470)};
+    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, ex = WS_EX_DLGMODALFRAME;
+    AdjustWindowRectExForDpi(&rc, style, FALSE, ex, dpi);
+    int ww = rc.right - rc.left, wh = rc.bottom - rc.top;
+    RECT wa;
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+    HWND w = CreateWindowExW(ex, kSettingsClass, T(L"FastRevers — настройки", L"FastRevers settings"), style,
+                             wa.left + (wa.right - wa.left - ww) / 2, wa.top + (wa.bottom - wa.top - wh) / 2, ww, wh,
+                             nullptr, nullptr, g_inst, nullptr);
+    if (!w) return;
+    g_settingsWnd = w;
+    auto ctl = [&](const wchar_t *cls, const wchar_t *text, DWORD st, int x, int y, int cx, int cy, int id) {
+        HWND c = CreateWindowExW(0, cls, text, WS_CHILD | WS_VISIBLE | st, S(x), S(y), S(cx), S(cy), w,
+                                 (HMENU)(INT_PTR)id, g_inst, nullptr);
+        SendMessageW(c, WM_SETFONT, (WPARAM)g_settingsFont, FALSE);
+        return c;
+    };
+    int y = pad;
+    ctl(L"BUTTON", T(L"Горячие клавиши", L"Hotkeys"), BS_GROUPBOX, pad - 6, y - 4, W - 2 * pad + 12, 20 + 6 * rowH + 36, 0);
+    y += 20;
+    const wchar_t *labels[HK_COUNT] = {
+        T(L"Исправить последнее слово", L"Fix the last word"),
+        T(L"Исправить выделенный текст", L"Fix the selected text"),
+        T(L"Сменить регистр выделенного", L"Change the case of the selection"),
+        T(L"Транслитерация выделенного", L"Transliterate the selection")};
+    for (int i = 0; i < HK_COUNT; i++) {
+        ctl(L"STATIC", labels[i], SS_LEFT | SS_CENTERIMAGE, pad + 6, y, 230, 24, 0);
+        HWND hk = ctl(L"EDIT", L"", WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, pad + 240, y, 170, 24, IDC_HK + i);
+        SetWindowSubclass(hk, HotkeyFieldProc, 1, 0);
+        ctl(L"BUTTON", L"\u00D7", BS_PUSHBUTTON | WS_TABSTOP, pad + 416, y, 28, 24, IDC_HK_CLEAR + i);
+        y += rowH;
+    }
+    ctl(L"BUTTON", T(L"Двойной Shift — исправить последнее слово", L"Double Shift fixes the last word"),
+        BS_AUTOCHECKBOX | WS_TABSTOP, pad + 6, y, 420, 24, IDC_SHIFT);
+    y += rowH;
+    ctl(L"STATIC", T(L"Переключать раскладку клавишей", L"Switch the layout with"), SS_LEFT | SS_CENTERIMAGE, pad + 6,
+        y, 230, 24, 0);
+    HWND combo = ctl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, pad + 240, y, 204, 200, IDC_SWITCH);
+    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)T(L"только сочетанием Windows", L"the Windows shortcut only"));
+    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)L"Caps Lock");
+    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)T(L"правый Ctrl", L"Right Ctrl"));
+    y += rowH + 4;
+    ctl(L"STATIC", T(L"Caps Lock: заглавные буквы — Shift+Caps Lock. Крестик убирает сочетание.",
+                     L"Caps Lock: capitals with Shift+Caps Lock. The cross removes a hotkey."),
+        SS_LEFT, pad + 6, y, W - 2 * pad - 12, 20, 0);
+    y += 40;
+    ctl(L"BUTTON", T(L"Исправление", L"Fixing"), BS_GROUPBOX, pad - 6, y - 4, W - 2 * pad + 12, 20 + 4 * 26 + 16, 0);
+    y += 20;
+    ctl(L"BUTTON", T(L"Автопереключение после пробела", L"Auto-switching after Space"), BS_AUTOCHECKBOX | WS_TABSTOP,
+        pad + 6, y, 440, 24, IDC_AUTO);
+    y += 26;
+    ctl(L"BUTTON", T(L"Отменять исправление клавишей Backspace", L"Backspace right after a fix undoes it"),
+        BS_AUTOCHECKBOX | WS_TABSTOP, pad + 6, y, 440, 24, IDC_BACKUNDO);
+    y += 26;
+    ctl(L"BUTTON", T(L"Исправлять ДВе ЗАглавные буквы в начале слова", L"Fix TWo CApitals at the start of a word"),
+        BS_AUTOCHECKBOX | WS_TABSTOP, pad + 6, y, 440, 24, IDC_TWOCAPS);
+    y += 26;
+    ctl(L"BUTTON", T(L"Звук при исправлении", L"Sound on every fix"), BS_AUTOCHECKBOX | WS_TABSTOP, pad + 6, y, 440,
+        24, IDC_SOUND);
+    y += 26 + 26;
+    ctl(L"BUTTON", T(L"По умолчанию", L"Defaults"), BS_PUSHBUTTON | WS_TABSTOP, pad, y, 120, 28, IDC_DEFAULTS);
+    ctl(L"BUTTON", L"OK", BS_DEFPUSHBUTTON | WS_TABSTOP, W - pad - 2 * 104 - 8, y, 104, 28, IDC_OK);
+    ctl(L"BUTTON", T(L"Отмена", L"Cancel"), BS_PUSHBUTTON | WS_TABSTOP, W - pad - 104, y, 104, 28, IDC_CANCEL);
+    y += 28 + pad;
+    // the real height, now that the rows are placed
+    rc = {0, 0, S(W), S(y)};
+    AdjustWindowRectExForDpi(&rc, style, FALSE, ex, dpi);
+    SetWindowPos(w, nullptr, 0, 0, rc.right - rc.left, rc.bottom - rc.top, SWP_NOMOVE | SWP_NOZORDER);
+    SettingsShow(w, g_hk, g_switchKey, g_optShift, g_optAuto, g_optBackUndo, g_optTwoCaps, g_optSound);
+    ShowWindow(w, SW_SHOW);
+    SetForegroundWindow(w);
+    SetFocus(GetDlgItem(w, IDC_HK));
 }
 
 // ------------------------------------------------------------------ tray
@@ -1452,7 +1896,15 @@ void OnCommand(UINT id)
         StartCheck(true);
         break;
     case IDM_UPD_INSTALL:
+        g_updPending = g_updQuiet = false;
         InstallUpdate();
+        break;
+    case IDM_UPD_AUTO:
+        g_updAuto = !g_updAuto;
+        SaveUpdateOptions();
+        break;
+    case IDM_SETTINGS:
+        ShowSettings();
         break;
     case IDM_EXIT:
         DestroyWindow(g_wnd);
@@ -1476,11 +1928,17 @@ void ShowMenu()
     add(IDM_AUTO, T(L"Автопереключение", L"Auto-switching"), g_optAuto);
     add(IDM_SHIFT, T(L"Двойной Shift — исправить", L"Double Shift to fix"), g_optShift);
     add(IDM_STARTUP, T(L"Запускать вместе с Windows", L"Start with Windows"), StartupEnabled());
+    add(IDM_SETTINGS, T(L"Настройки и горячие клавиши…", L"Settings and hotkeys…"), false);
     add(IDM_EXCEPTIONS, T(L"Исключения…", L"Exceptions…"), false);
     add(IDM_RELOAD, T(L"Перечитать исключения", L"Reload exceptions"), false);
     if (updates) {
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
         add(IDM_UPD_CHECK, T(L"Проверять обновления", L"Check for updates"), g_updOn == 1);
+        if (GetChannel() == Channel::Portable) {  // Scoop and winget update FastRevers themselves
+            add(IDM_UPD_AUTO, T(L"Устанавливать обновления автоматически", L"Install updates automatically"),
+                g_updAuto && g_updOn == 1);
+            if (g_updOn != 1) EnableMenuItem(m, IDM_UPD_AUTO, MF_BYCOMMAND | MF_GRAYED);
+        }
         add(IDM_UPD_NOW, T(L"Проверить сейчас", L"Check now"), false);
     }
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
@@ -1708,6 +2166,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int)
     LoadUpdateOptions();
     g_optAuto = ReadOption(L"Auto", 1);
     g_optShift = ReadOption(L"DoubleShift", 1);
+    LoadKeyOptions();
     LoadExceptions();
     g_caps = (GetKeyState(VK_CAPITAL) & 1) != 0;
     UpdateMenuTheme(true);
@@ -1780,6 +2239,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int)
 
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) {
+        if (g_settingsWnd && IsDialogMessageW(g_settingsWnd, &m)) continue;  // Tab, Enter and Esc in the settings
         TranslateMessage(&m);
         DispatchMessageW(&m);
     }

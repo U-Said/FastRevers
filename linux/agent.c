@@ -185,7 +185,7 @@ static void open_url(const char *url)
 }
 
 /* ------------------------------------------------------------------ settings */
-static int g_auto = 1, g_shift = 1, g_updOn = -1;
+static int g_auto = 1, g_shift = 1, g_updOn = -1, g_updAuto = 0, g_backUndo = 0, g_twoCaps = 1;
 static long g_updLast;
 static char g_updShown[32];
 
@@ -202,6 +202,9 @@ static void settings_load(void)
         if (!strcmp(k, "auto")) g_auto = atoi(v) != 0;
         else if (!strcmp(k, "double_shift")) g_shift = atoi(v) != 0;
         else if (!strcmp(k, "check_updates")) g_updOn = atoi(v);
+        else if (!strcmp(k, "install_updates")) g_updAuto = atoi(v) != 0;
+        else if (!strcmp(k, "backspace_undo")) g_backUndo = atoi(v) != 0;
+        else if (!strcmp(k, "two_capitals")) g_twoCaps = atoi(v) != 0;
         else if (!strcmp(k, "last_check")) g_updLast = atol(v);
         else if (!strcmp(k, "update_shown")) snprintf(g_updShown, sizeof g_updShown, "%s", v);
     }
@@ -217,6 +220,7 @@ static void settings_save(void)
         return;
     fprintf(f, "# FastRevers settings\nauto = %d\ndouble_shift = %d\ncheck_updates = %d\nlast_check = %ld\n", g_auto,
             g_shift, g_updOn, g_updLast);
+    fprintf(f, "install_updates = %d\nbackspace_undo = %d\ntwo_capitals = %d\n", g_updAuto, g_backUndo, g_twoCaps);
     if (g_updShown[0])
         fprintf(f, "update_shown = %s\n", g_updShown);
     fclose(f);
@@ -363,6 +367,11 @@ static Lay g_lay[FR_MAX_LAYOUTS];
 static int g_nlay;
 enum { BK_NONE, BK_KDE, BK_GNOME, BK_X11, BK_SWAY, BK_HYPR, BK_MANUAL };
 static int g_bk;
+
+static void svc_send_options(void)
+{
+    svc_send("T %d %d %d %d", g_bk == BK_MANUAL ? 0 : g_auto, g_shift, g_backUndo, g_twoCaps);
+}
 static int g_manualCur;  /* the manual-only mode keeps count of its own switches */
 
 static const char *lang_of(const char *layout)
@@ -889,7 +898,7 @@ static void layouts_detect(void)
     }
     svc_send("Y %s", spec);
     /* in the manual-only mode the active layout is not known: only the double Shift / Pause fix works */
-    svc_send("T %d %d", g_bk == BK_MANUAL ? 0 : g_auto, g_shift);
+    svc_send_options();
 }
 
 static int current_index(void)
@@ -1074,7 +1083,9 @@ static void check_update_done(int code)
     if (v[0] && version_newer(v, LS_VERSION)) {
         snprintf(g_updLatest, sizeof g_updLatest, "%s", v);
         tray_changed();
-        if (manual || strcmp(g_updShown, v)) {
+        if (!manual && g_updAuto && g_sock >= 0) {
+            svc_send("U");  /* "Install updates automatically": the service installs it and restarts */
+        } else if (manual || strcmp(g_updShown, v)) {
             snprintf(g_updShown, sizeof g_updShown, "%s", v);
             settings_save();
             char title[128];
@@ -1180,8 +1191,8 @@ static int on_action(sd_bus_message *m, void *ud, sd_bus_error *e)
 }
 
 /* ------------------------------------------------------------------ tray icon and menu (StatusNotifierItem) */
-enum { M_ROOT, M_UPDATE, M_SEP0, M_AUTO, M_SHIFT, M_EXC, M_EXCRELOAD, M_SEP1, M_UPDON, M_UPDNOW, M_SEP2, M_PRIVACY,
-       M_DONATE, M_ABOUT, M_QUIT, M_COUNT };
+enum { M_ROOT, M_UPDATE, M_SEP0, M_AUTO, M_SHIFT, M_BACKUNDO, M_TWOCAPS, M_EXC, M_EXCRELOAD, M_SEP1, M_UPDON,
+       M_UPDAUTO, M_UPDNOW, M_SEP2, M_PRIVACY, M_DONATE, M_ABOUT, M_QUIT, M_COUNT };
 static uint32_t g_menuRev = 1;
 static int g_quit;
 
@@ -1191,6 +1202,9 @@ static const char *menu_label(int id, char *buf, size_t cap)
     case M_UPDATE: snprintf(buf, cap, T("Обновить до %s…", "Update to %s…"), g_updLatest); return buf;
     case M_AUTO: return T("Автопереключение", "Auto-switching");
     case M_SHIFT: return T("Двойной Shift — исправить", "Double Shift to fix");
+    case M_BACKUNDO: return T("Отменять исправление клавишей Backspace", "Backspace right after a fix undoes it");
+    case M_TWOCAPS: return T("Исправлять ДВе ЗАглавные в начале слова", "Fix TWo CApitals at the start of a word");
+    case M_UPDAUTO: return T("Устанавливать обновления автоматически", "Install updates automatically");
     case M_EXC: return T("Исключения…", "Exceptions…");
     case M_EXCRELOAD: return T("Перечитать исключения", "Reload exceptions");
     case M_UPDON: return T("Проверять обновления", "Check for updates");
@@ -1224,8 +1238,11 @@ static void menu_props(sd_bus_message *r, int id)
         B.sd_bus_message_append(r, "{sv}", "label", "s", menu_label(id, buf, sizeof buf));
         if (id == M_ABOUT)
             B.sd_bus_message_append(r, "{sv}", "enabled", "b", 0);
-        if (id == M_AUTO || id == M_SHIFT || id == M_UPDON) {
-            int on = id == M_AUTO ? g_auto : id == M_SHIFT ? g_shift : g_updOn == 1;
+        if (id == M_UPDAUTO && g_updOn != 1)
+            B.sd_bus_message_append(r, "{sv}", "enabled", "b", 0);
+        if (id == M_AUTO || id == M_SHIFT || id == M_UPDON || id == M_BACKUNDO || id == M_TWOCAPS || id == M_UPDAUTO) {
+            int on = id == M_AUTO ? g_auto : id == M_SHIFT ? g_shift : id == M_BACKUNDO ? g_backUndo
+                   : id == M_TWOCAPS ? g_twoCaps : id == M_UPDAUTO ? g_updAuto && g_updOn == 1 : g_updOn == 1;
             B.sd_bus_message_append(r, "{sv}", "toggle-type", "s", "checkmark");
             B.sd_bus_message_append(r, "{sv}", "toggle-state", "i", on);
         }
@@ -1320,8 +1337,8 @@ static void menu_click(int id)
 {
     switch (id) {
     case M_UPDATE: install_update(); break;
-    case M_AUTO: g_auto = !g_auto; settings_save(); svc_send("T %d %d", g_auto, g_shift); break;
-    case M_SHIFT: g_shift = !g_shift; settings_save(); svc_send("T %d %d", g_bk == BK_MANUAL ? 0 : g_auto, g_shift); break;
+    case M_AUTO: g_auto = !g_auto; settings_save(); svc_send_options(); break;
+    case M_SHIFT: g_shift = !g_shift; settings_save(); svc_send_options(); break;
     case M_EXC: {
         exceptions_ensure();
         open_url(g_exc);
@@ -1329,6 +1346,9 @@ static void menu_click(int id)
     }
     case M_EXCRELOAD: svc_send_exceptions(); break;
     case M_UPDON: g_updOn = g_updOn == 1 ? 0 : 1; settings_save(); break;
+    case M_UPDAUTO: g_updAuto = !g_updAuto; settings_save(); break;
+    case M_BACKUNDO: g_backUndo = !g_backUndo; settings_save(); svc_send_options(); break;
+    case M_TWOCAPS: g_twoCaps = !g_twoCaps; settings_save(); svc_send_options(); break;
     case M_UPDNOW: check_update(1); break;
     case M_PRIVACY: open_url(LS_PRIVACY_URL); break;
     case M_DONATE: open_url(LS_DONATE_URL); break;
@@ -1709,7 +1729,7 @@ int main(int argc, char **argv)
             if (st != setTime) {  /* changed by hand or by "fastrevers --menu" */
                 setTime = st;
                 settings_load();
-                svc_send("T %d %d", g_bk == BK_MANUAL ? 0 : g_auto, g_shift);
+                svc_send_options();
                 tray_changed();
             }
             int code;

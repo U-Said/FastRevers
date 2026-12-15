@@ -37,6 +37,12 @@ static NSString *g_lastAuto;        // the word as it was before the last auto-f
 static BOOL g_shiftArmed;
 static double g_shiftDownAt, g_lastTap;
 static BOOL g_optAuto = YES, g_optShift = YES, g_ruUI, g_appExcluded, g_selBusy;
+static BOOL g_optBackUndo;   // Delete right after an auto-fix brings the word back
+static BOOL g_optTwoCaps;    // "HEllo" -> "Hello" after Space
+static BOOL g_optSound;      // a short sound on every fix
+static BOOL g_optRightCmd;   // a press of the right Command alone switches the layout
+static BOOL g_rcmdArmed;
+static double g_rcmdDownAt;
 static CFMachPortRef g_tap;
 static CGEventSourceRef g_src;
 static NSArray *g_sources;          // enabled keyboard layouts (cached)
@@ -422,12 +428,48 @@ static BOOL TryAuto(CGKeyCode tail, CGEventFlags flags)
     PostText(altText);
     PostKey(tail, flags & (kCGEventFlagMaskShift | kCGEventFlagMaskAlphaShift));
     Select(alt);
+    if (g_optSound) dispatch_async(dispatch_get_main_queue(), ^{ NSBeep(); });
     if (tail == kVK_Space) {
         g_lastAuto = curText.lowercaseString;
         Push(kSpaceMark, NO, NO);
         g_bufLayout = alt;
     }
     return YES;
+}
+
+// Space after a word like "HEllo": YES when it was fixed to "Hello" (the Space is swallowed and sent again).
+static BOOL TryTwoCaps(CGEventFlags flags)
+{
+    if (g_appExcluded) return NO;
+    NSString *w = Render(g_buf, g_len, g_bufLayout ?: CurrentSource());
+    if (w.length < 4) return NO;
+    NSCharacterSet *up = NSCharacterSet.uppercaseLetterCharacterSet, *low = NSCharacterSet.lowercaseLetterCharacterSet;
+    for (NSUInteger i = 0; i < w.length; i++)
+        if (![(i < 2 ? up : low) characterIsMember:[w characterAtIndex:i]]) return NO;  // exactly two capitals
+    NSString *fixed = [[w substringToIndex:1] stringByAppendingString:[w substringFromIndex:1].lowercaseString];
+    unichar b[128];
+    int n = 0;
+    NSString *lw = w.lowercaseString;
+    if (Utf16(lw, b, &n) && ls_exc_has_word(b, n)) return NO;
+    PostDeletes(w.length);
+    PostText(fixed);
+    PostKey(kVK_Space, flags & (kCGEventFlagMaskShift | kCGEventFlagMaskAlphaShift));
+    if (g_optSound) dispatch_async(dispatch_get_main_queue(), ^{ NSBeep(); });
+    Push(kSpaceMark, NO, NO);
+    return YES;
+}
+
+// The next enabled layout after the current one.
+static void SwitchToNext(void)
+{
+    NSArray *all = Sources();
+    if (all.count < 2) return;
+    NSString *cur = SourceID(CurrentSource());
+    NSUInteger i = 0;
+    for (; i < all.count; i++)
+        if ([SourceID(all[i]) isEqualToString:cur]) break;
+    Select(all[(i + 1) % all.count]);
+    ClearBuf();
 }
 
 static BOOL OnEvent(CGEventType type, CGEventRef e)
@@ -467,6 +509,18 @@ static BOOL OnEvent(CGEventType type, CGEventRef e)
         } else {  // Command, Option, Control, Caps Lock, Fn
             g_shiftArmed = NO;
             g_lastTap = 0;
+            if (code == kVK_RightCommand && g_optRightCmd) {
+                if (f & kCGEventFlagMaskCommand) {  // pressed
+                    g_rcmdArmed = !(f & (kCGEventFlagMaskShift | kCGEventFlagMaskControl | kCGEventFlagMaskAlternate));
+                    g_rcmdDownAt = now;
+                } else {
+                    if (g_rcmdArmed && now - g_rcmdDownAt <= kTapMaxHold)
+                        dispatch_async(dispatch_get_main_queue(), ^{ SwitchToNext(); });
+                    g_rcmdArmed = NO;
+                }
+            } else {
+                g_rcmdArmed = NO;
+            }
         }
         return NO;
     }
@@ -474,11 +528,18 @@ static BOOL OnEvent(CGEventType type, CGEventRef e)
     // key down
     g_shiftArmed = NO;
     g_lastTap = 0;
+    g_rcmdArmed = NO;  // Command was part of a shortcut
     if (f & kChordMask) {
         ClearBuf();
         return NO;
     }
     if (code == kVK_Delete) {
+        if (g_optBackUndo && g_lastAuto && EndsWithSpace()) {
+            // Delete right after an auto-fix: it removes the Space, then the word comes back as typed
+            g_len--;
+            dispatch_async(dispatch_get_main_queue(), ^{ ManualConvert(); });
+            return NO;
+        }
         if (g_len) g_len--;
         g_lastAuto = nil;
         return NO;
@@ -486,6 +547,7 @@ static BOOL OnEvent(CGEventType type, CGEventRef e)
     if (code == kVK_Space) {
         if (!g_len) return NO;
         if (!EndsWithSpace() && g_optAuto && TryAuto(kVK_Space, f)) return YES;
+        if (!EndsWithSpace() && g_optTwoCaps && TryTwoCaps(f)) return YES;
         Push(kSpaceMark, NO, NO);
         return NO;
     }
@@ -656,6 +718,9 @@ static const NSTimeInterval kUpdateEvery = 12 * 3600, kUpdateNotBefore = 120;
 static NSString *g_updLatest;        // newer version found, nil if none
 static NSDictionary *g_updFiles;     // file name -> SHA-256, from the same version.json
 static BOOL g_updBusy;
+static BOOL g_updPending;  // found by a scheduled check with "Install updates automatically" on: installed when idle
+static BOOL g_updQuiet;    // the running update was started by itself: on failure the usual offer, not an error
+static void OfferUpdate(void);
 static NSDate *g_started;
 
 static NSURLSession *UpdateSession(void)
@@ -703,6 +768,11 @@ static void OpenReleases(void)
 
 static void UpdateFailed(NSString *why)
 {
+    if (g_updQuiet) {
+        g_updQuiet = NO;
+        OfferUpdate();
+        return;
+    }
     [NSApp activateIgnoringOtherApps:YES];
     NSAlert *a = [NSAlert new];
     a.messageText = L(@"FastRevers не обновился", @"FastRevers was not updated");
@@ -836,7 +906,9 @@ static void CheckForUpdate(BOOL manual)
                             if (v && CompareVersions(v, @LS_VERSION) > 0) {
                                 g_updLatest = v;
                                 g_updFiles = [j[@"files"] isKindOfClass:NSDictionary.class] ? j[@"files"] : nil;
-                                if (manual || ![[ud stringForKey:@"updateShown"] isEqualToString:v]) {
+                                if (!manual && [ud boolForKey:@"updateAuto"] && !FromHomebrew()) {
+                                    g_updPending = YES;  // UpdateTick installs it when nobody is typing
+                                } else if (manual || ![[ud stringForKey:@"updateShown"] isEqualToString:v]) {
                                     [ud setObject:v forKey:@"updateShown"];  // once per version without asking
                                     OfferUpdate();
                                 }
@@ -853,6 +925,14 @@ static void UpdateTick(void)
 {
     NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
     if (![ud boolForKey:@"updateCheck"] || g_updBusy || -g_started.timeIntervalSinceNow < kUpdateNotBefore) return;
+    if (g_updPending) {
+        // FastRevers restarts in a second: only after a minute without keyboard and mouse
+        if (CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateHIDSystemState, kCGAnyInputEventType) < 60) return;
+        g_updPending = NO;
+        g_updQuiet = YES;
+        InstallUpdate();
+        return;
+    }
     double last = [ud doubleForKey:@"updateLast"], now = NSDate.date.timeIntervalSince1970;
     if (now - last >= kUpdateEvery || now < last) CheckForUpdate(NO);
 }
@@ -903,9 +983,13 @@ static void AskUpdateConsent(void)
             [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
     }
     NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;  // same bundle id as the older versions: settings carry over
-    [ud registerDefaults:@{@"auto" : @YES, @"doubleShift" : @YES}];
+    [ud registerDefaults:@{@"auto" : @YES, @"doubleShift" : @YES, @"twoCapitals" : @YES}];
     g_optAuto = [ud boolForKey:@"auto"];
     g_optShift = [ud boolForKey:@"doubleShift"];
+    g_optBackUndo = [ud boolForKey:@"backspaceUndo"];
+    g_optTwoCaps = [ud boolForKey:@"twoCapitals"];
+    g_optSound = [ud boolForKey:@"sound"];
+    g_optRightCmd = [ud boolForKey:@"rightCommandSwitch"];
 
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject;
@@ -1059,12 +1143,28 @@ static void AskUpdateConsent(void)
     }
     [self add:m title:L(@"Автопереключение", @"Auto-switching") action:@selector(toggleAuto:) on:g_optAuto];
     [self add:m title:L(@"Двойной Shift — исправить", @"Double Shift to fix") action:@selector(toggleShift:) on:g_optShift];
+    NSMenu *more = [NSMenu new];
+    [self add:more title:L(@"Отменять исправление клавишей Delete", @"Delete right after a fix undoes it")
+       action:@selector(toggleBackUndo:) on:g_optBackUndo];
+    [self add:more title:L(@"Исправлять ДВе ЗАглавные в начале слова", @"Fix TWo CApitals at the start of a word")
+       action:@selector(toggleTwoCaps:) on:g_optTwoCaps];
+    [self add:more title:L(@"Звук при исправлении", @"Sound on every fix") action:@selector(toggleSound:) on:g_optSound];
+    [self add:more title:L(@"Правый ⌘ — переключить раскладку", @"Right ⌘ switches the layout")
+       action:@selector(toggleRightCmd:) on:g_optRightCmd];
+    [m addItemWithTitle:L(@"Настройки", @"Options") action:nil keyEquivalent:@""].submenu = more;
     [self add:m title:L(@"Запускать при входе в систему", @"Open at login") action:@selector(toggleLogin:) on:LoginEnabled()];
     [self add:m title:L(@"Исключения…", @"Exceptions…") action:@selector(openExceptions:) on:NO];
     [self add:m title:L(@"Перечитать исключения", @"Reload exceptions") action:@selector(reloadExceptions:) on:NO];
     [m addItem:NSMenuItem.separatorItem];
     [self add:m title:L(@"Проверять обновления", @"Check for updates") action:@selector(toggleUpdates:)
            on:[NSUserDefaults.standardUserDefaults boolForKey:@"updateCheck"]];
+    if (!FromHomebrew()) {  // Homebrew updates FastRevers itself
+        NSMenuItem *au = [self add:m title:L(@"Устанавливать обновления автоматически", @"Install updates automatically")
+                            action:@selector(toggleAutoUpdate:)
+                                on:[NSUserDefaults.standardUserDefaults boolForKey:@"updateCheck"] &&
+                                   [NSUserDefaults.standardUserDefaults boolForKey:@"updateAuto"]];
+        if (![NSUserDefaults.standardUserDefaults boolForKey:@"updateCheck"]) au.action = nil;  // greyed out
+    }
     [self add:m title:L(@"Проверить сейчас", @"Check now") action:@selector(checkNow:) on:NO];
     [m addItem:NSMenuItem.separatorItem];
     [self add:m title:L(@"Конфиденциальность…", @"Privacy…") action:@selector(openPrivacy:) on:NO];
@@ -1089,6 +1189,13 @@ static void AskUpdateConsent(void)
     [ud setBool:![ud boolForKey:@"updateCheck"] forKey:@"updateCheck"];
 }
 
+- (void)toggleAutoUpdate:(id)sender
+{
+    (void)sender;
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    [ud setBool:![ud boolForKey:@"updateAuto"] forKey:@"updateAuto"];
+}
+
 - (void)checkNow:(id)sender
 {
     (void)sender;
@@ -1098,7 +1205,36 @@ static void AskUpdateConsent(void)
 - (void)installUpdate:(id)sender
 {
     (void)sender;
+    g_updPending = g_updQuiet = NO;
     InstallUpdate();
+}
+
+- (void)toggleBackUndo:(id)sender
+{
+    (void)sender;
+    g_optBackUndo = !g_optBackUndo;
+    [NSUserDefaults.standardUserDefaults setBool:g_optBackUndo forKey:@"backspaceUndo"];
+}
+
+- (void)toggleTwoCaps:(id)sender
+{
+    (void)sender;
+    g_optTwoCaps = !g_optTwoCaps;
+    [NSUserDefaults.standardUserDefaults setBool:g_optTwoCaps forKey:@"twoCapitals"];
+}
+
+- (void)toggleSound:(id)sender
+{
+    (void)sender;
+    g_optSound = !g_optSound;
+    [NSUserDefaults.standardUserDefaults setBool:g_optSound forKey:@"sound"];
+}
+
+- (void)toggleRightCmd:(id)sender
+{
+    (void)sender;
+    g_optRightCmd = !g_optRightCmd;
+    [NSUserDefaults.standardUserDefaults setBool:g_optRightCmd forKey:@"rightCommandSwitch"];
 }
 
 - (void)toggleShift:(id)sender

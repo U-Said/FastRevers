@@ -15,7 +15,7 @@
  *                          helper becomes the one in use; lines of other helpers are ignored
  * helper -> service (any time)
  *   Y <lang>:<layout>:<variant> ...   the desktop's layouts in order (lang: en ru uk he xx; variant '-' if none)
- *   T <auto 0|1> <double_shift 0|1>   options
+ *   T <auto 0|1> <double_shift 0|1> [<backspace_undo 0|1> <two_capitals 0|1>]   options
  *   E                                 clear the exceptions; then
  *   W <line>                          one line of exceptions.txt (words, @app, # comments)
  *   U                                 install the update (the service checks and installs it itself)
