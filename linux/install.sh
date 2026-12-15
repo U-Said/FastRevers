@@ -29,11 +29,16 @@ if [ "$(id -u)" != 0 ]; then
             "No sudo, pkexec or doas: run as root:  su -c 'sh $HERE/install.sh'"
         exit 1
     fi
-    # this user's helper: started here, in the user's own session
-    pkill -x -u "$(id -u)" fastrevers 2>/dev/null || true
-    (setsid "$PREFIX/fastrevers" >/dev/null 2>&1 &) || true
-    msg "Готово: FastRevers работает. Значок — в области уведомлений." \
-        "Done: FastRevers is running. Its icon is in the notification area."
+    # this user's helper: started here when run from the user's desktop session (not over ssh)
+    if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+        pkill -x -u "$(id -u)" fastrevers 2>/dev/null || true
+        (setsid "$PREFIX/fastrevers" >/dev/null 2>&1 &) || true
+        msg "Готово: FastRevers работает. Значок — в области уведомлений." \
+            "Done: FastRevers is running. Its icon is in the notification area."
+    else
+        msg "Готово. Значок FastRevers появится при следующем входе в систему." \
+            "Done. The FastRevers icon starts at the next login."
+    fi
     exit 0
 fi
 

@@ -161,8 +161,8 @@ jobs:
           path: menubar-icon.png
           retention-days: 7
 
-  # Linux: one archive per processor with two builds, for glibc (built on Debian 11, so it runs on systems from
-  # 2021 on) and for musl (Alpine). Tests: the service with the shared detector end to end, through pipes and
+  # Linux: one archive per processor with two builds, for glibc (built on Ubuntu 22.04, so it runs on systems from
+  # 2022 on) and for musl (Alpine). Tests: the service with the shared detector end to end, through pipes and
   # through real /dev/uinput as root; then install.sh on this runner's systemd, the service running, uninstall.
   linux:
     name: Linux ${{ matrix.arch }}
@@ -178,10 +178,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build (glibc, Debian 11)
+      - name: Build (glibc, Ubuntu 22.04)
         run: |
-          docker run --rm -v "$PWD":/src -w /src debian:bullseye sh -c \
-            'apt-get update -qq && apt-get install -y -qq gcc libc6-dev >/dev/null && sh linux/build.sh'
+          docker run --rm -v "$PWD":/src -w /src ubuntu:22.04 sh -c \
+            'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq gcc libc6-dev >/dev/null && sh linux/build.sh'
 
       - name: Build (musl, Alpine)
         run: |
