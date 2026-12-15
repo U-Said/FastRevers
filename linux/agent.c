@@ -1191,8 +1191,8 @@ static int on_action(sd_bus_message *m, void *ud, sd_bus_error *e)
 }
 
 /* ------------------------------------------------------------------ tray icon and menu (StatusNotifierItem) */
-enum { M_ROOT, M_UPDATE, M_SEP0, M_AUTO, M_SHIFT, M_BACKUNDO, M_TWOCAPS, M_EXC, M_EXCRELOAD, M_SEP1, M_UPDON,
-       M_UPDAUTO, M_UPDNOW, M_SEP2, M_PRIVACY, M_DONATE, M_ABOUT, M_QUIT, M_COUNT };
+enum { M_ROOT, M_ABOUT, M_SEPV, M_UPDATE, M_SEP0, M_AUTO, M_SHIFT, M_BACKUNDO, M_TWOCAPS, M_EXC, M_EXCRELOAD, M_SEP1, M_UPDON,
+       M_UPDAUTO, M_UPDNOW, M_SEP2, M_PRIVACY, M_DONATE, M_QUIT, M_COUNT };  /* M_ABOUT: installed version, always first */
 static uint32_t g_menuRev = 1;
 static int g_quit;
 
@@ -1232,7 +1232,7 @@ static void menu_props(sd_bus_message *r, int id)
     B.sd_bus_message_open_container(r, 'a', "{sv}");
     if (id == M_ROOT) {
         B.sd_bus_message_append(r, "{sv}", "children-display", "s", "submenu");
-    } else if (id == M_SEP0 || id == M_SEP1 || id == M_SEP2) {
+    } else if (id == M_SEPV || id == M_SEP0 || id == M_SEP1 || id == M_SEP2) {
         B.sd_bus_message_append(r, "{sv}", "type", "s", "separator");
     } else {
         B.sd_bus_message_append(r, "{sv}", "label", "s", menu_label(id, buf, sizeof buf));
@@ -1424,7 +1424,7 @@ static int prop_append(sd_bus_message *r, int menu, const char *name)
     if (!strcmp(name, "IconPixmap") || !strcmp(name, "OverlayIconPixmap") || !strcmp(name, "AttentionIconPixmap"))
         return B.sd_bus_message_append(r, "v", "a(iiay)", 0);
     if (!strcmp(name, "ToolTip"))
-        return B.sd_bus_message_append(r, "v", "(sa(iiay)ss)", "fastrevers", 0, "FastRevers", "");
+        return B.sd_bus_message_append(r, "v", "(sa(iiay)ss)", "fastrevers", 0, "FastRevers " LS_VERSION, "");
     if (!strcmp(name, "ItemIsMenu")) return B.sd_bus_message_append(r, "v", "b", 1);
     if (!strcmp(name, "Menu")) return B.sd_bus_message_append(r, "v", "o", "/MenuBar");
     return -1;

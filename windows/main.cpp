@@ -1823,7 +1823,7 @@ void TrayAdd()
     g_nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
     g_nid.uCallbackMessage = WM_TRAY;
     if (!g_nid.hIcon) LoadIconMetric(g_inst, MAKEINTRESOURCEW(IDI_LS), LIM_SMALL, &g_nid.hIcon);
-    wcscpy_s(g_nid.szTip, L"FastRevers");
+    wcscpy_s(g_nid.szTip, L"FastRevers " TEXT(LS_VERSION));
     Shell_NotifyIconW(NIM_ADD, &g_nid);
     g_nid.uVersion = NOTIFYICON_VERSION_4;
     Shell_NotifyIconW(NIM_SETVERSION, &g_nid);
@@ -1918,6 +1918,8 @@ void ShowMenu()
     auto add = [&](UINT id, const wchar_t *text, bool checked) {
         AppendMenuW(m, MF_STRING | (checked ? MF_CHECKED : 0), id, text);
     };
+    AppendMenuW(m, MF_STRING | MF_GRAYED, 0, L"FastRevers " TEXT(LS_VERSION));  // installed version, always first
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     const bool updates = GetChannel() != Channel::Store;  // the Store updates its package itself
     if (updates && !g_updLatest.empty()) {
         std::wstring item = T(L"Обновить до ", L"Update to ") + Wide(g_updLatest) + L"…";

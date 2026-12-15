@@ -1108,8 +1108,8 @@ static void AskUpdateConsent(void)
 - (void)updateStatus
 {
     _item.button.appearsDisabled = g_tap == NULL;
-    _item.button.toolTip = g_tap ? @"FastRevers"
-                                 : L(@"FastRevers ждёт доступа в «Универсальном доступе»", @"FastRevers needs Accessibility access");
+    _item.button.toolTip = g_tap ? @"FastRevers " @LS_VERSION
+                                 : L(@"FastRevers " @LS_VERSION @" ждёт доступа в «Универсальном доступе»", @"FastRevers " @LS_VERSION @" needs Accessibility access");
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)flag
@@ -1131,6 +1131,9 @@ static void AskUpdateConsent(void)
 - (void)menuNeedsUpdate:(NSMenu *)m
 {
     [m removeAllItems];
+    NSMenuItem *about = [m addItemWithTitle:@"FastRevers " @LS_VERSION action:nil keyEquivalent:@""];  // installed version, always first
+    about.enabled = NO;
+    [m addItem:NSMenuItem.separatorItem];
     if (g_updLatest) {
         [self add:m title:[NSString stringWithFormat:L(@"Обновить до %@…", @"Update to %@…"), g_updLatest]
             action:@selector(installUpdate:) on:NO];
@@ -1169,8 +1172,6 @@ static void AskUpdateConsent(void)
     [m addItem:NSMenuItem.separatorItem];
     [self add:m title:L(@"Конфиденциальность…", @"Privacy…") action:@selector(openPrivacy:) on:NO];
     [self add:m title:L(@"Поддержать проект (lava.top)…", @"Support the project (lava.top)…") action:@selector(openDonate:) on:NO];
-    NSMenuItem *about =[m addItemWithTitle:[NSString stringWithFormat:@"FastRevers %s", LS_VERSION] action:nil keyEquivalent:@""];
-    about.enabled = NO;
     NSMenuItem *quit = [m addItemWithTitle:L(@"Выйти из FastRevers", @"Quit FastRevers") action:@selector(terminate:) keyEquivalent:@"q"];
     quit.target = NSApp;
 }
