@@ -24,7 +24,7 @@ Typed `ghbdtn` when you meant «привет»? FastRevers notices it when you p
 | **Windows 10/11** on Intel or AMD (x64) | [FastRevers-Windows.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows.zip) |
 | **Windows 11 on ARM**: Snapdragon (Surface Pro 11/12 etc.) | [FastRevers-Windows-arm64.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows-arm64.zip) |
 | **macOS 11+**, Apple Silicon and Intel | [FastRevers-macOS.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-macOS.zip) |
-| **Linux** x64 (any distribution, X11 and Wayland) | [FastRevers-Linux-x64.tar.gz](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Linux-x64.tar.gz) |
+| **Linux** x64 (most distributions, glibc and musl; X11 and Wayland) | [FastRevers-Linux-x64.tar.gz](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Linux-x64.tar.gz) |
 | **Linux** ARM64 | [FastRevers-Linux-arm64.tar.gz](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Linux-arm64.tar.gz) |
 
 Nothing else to install: no AutoHotkey, no Hammerspoon, no libraries.
@@ -73,7 +73,7 @@ After an update macOS may stop trusting FastRevers: remove it from **Accessibili
 
 ## Linux (English)
 
-One archive for every distribution (glibc and musl, x64 and ARM64) and desktop: GNOME, KDE Plasma, Cinnamon, Xfce, MATE, LXQt, Budgie, Sway, Hyprland, i3 and others, on X11 and Wayland.
+One archive for most distributions (glibc and musl, x64 and ARM64) and desktop: GNOME, KDE Plasma, Cinnamon, Xfce, MATE, LXQt, Budgie, Sway, Hyprland, i3 and others, on X11 and Wayland.
 
 ```
 tar -xzf FastRevers-Linux-x64.tar.gz
@@ -185,7 +185,7 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 | **Windows 10/11** на Intel или AMD (x64) | [FastRevers-Windows.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows.zip) |
 | **Windows 11 на ARM**: Snapdragon (Surface Pro 11/12 и др.) | [FastRevers-Windows-arm64.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows-arm64.zip) |
 | **macOS 11+**, Apple Silicon и Intel | [FastRevers-macOS.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-macOS.zip) |
-| **Linux** x64 (любой дистрибутив, X11 и Wayland) | [FastRevers-Linux-x64.tar.gz](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Linux-x64.tar.gz) |
+| **Linux** x64 (большинство дистрибутивов, glibc и musl; X11 и Wayland) | [FastRevers-Linux-x64.tar.gz](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Linux-x64.tar.gz) |
 | **Linux** ARM64 | [FastRevers-Linux-arm64.tar.gz](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Linux-arm64.tar.gz) |
 
 Ничего дополнительно ставить не нужно: ни AutoHotkey, ни Hammerspoon, ни библиотек.
@@ -252,7 +252,7 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 
 ## Linux
 
-Один архив для любого дистрибутива (glibc и musl, x64 и ARM64) и рабочего стола: GNOME, KDE Plasma, Cinnamon, Xfce, MATE, LXQt, Budgie, Sway, Hyprland, i3 и других, в X11 и Wayland.
+Один архив для большинства дистрибутивов (glibc и musl, x64 и ARM64) и рабочего стола: GNOME, KDE Plasma, Cinnamon, Xfce, MATE, LXQt, Budgie, Sway, Hyprland, i3 и других, в X11 и Wayland.
 
 ```
 tar -xzf FastRevers-Linux-x64.tar.gz
