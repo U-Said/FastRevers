@@ -20,7 +20,7 @@ std::string Sha256File(const std::wstring &path);
 // Extracts one file from a zip archive into dir with the tar.exe that ships with Windows 10 1803+.
 bool ExtractFromZip(const std::wstring &zip, const std::wstring &name, const std::wstring &dir);
 
-// version.json: {"version":"2.4.0","files":{"FastRevers-Windows.zip":"<sha256>",...}}
+// version.json: {"version":"2.5.0","files":{"FastRevers-Windows.zip":"<sha256>",...}}
 std::string JsonString(const std::string &json, const std::string &key);
 // Compares "x.y.z" numbers: <0, 0, >0.
 int CompareVersions(const std::string &a, const std::string &b);

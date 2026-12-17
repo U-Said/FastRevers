@@ -3,7 +3,7 @@ taken from GitHub's own digests of the release files. FastRevers 2.4+ reads this
 only if the user allowed it) and checks the downloaded archive against these hashes.
 
 Run it only after the release is marked "latest" on GitHub (that is, after VirusTotal):
-    python -I tools/version_json.py v2.4.0 D:/CLAUDE/FastRevers-site/public/version.json
+    python -I tools/version_json.py v2.5.0 D:/CLAUDE/FastRevers-site/public/version.json
 """
 import json
 import subprocess
