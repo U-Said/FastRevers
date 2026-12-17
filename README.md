@@ -43,7 +43,7 @@ Nothing else to install: no AutoHotkey, no Hammerspoon, no libraries.
 
 ## Windows (English)
 
-**Installer or portable: the same program.** `FastRevers-Setup.exe` installs it for you only, with no administrator rights: into `%LOCALAPPDATA%\Programs\FastRevers`, with a Start menu shortcut, an entry in **Settings → Apps** and, if ticked (on by default), start with Windows. If another copy of FastRevers is running, the installer closes it and takes over its settings and exceptions. The installed and the portable versions update themselves the same way. For a silent install: `FastRevers-Setup.exe --quiet`.
+**Installer or portable: the same program.** `FastRevers-Setup.exe` installs it for you only, with no administrator rights: into `%LOCALAPPDATA%\Programs\FastRevers`, with a Start menu shortcut, an entry in **Settings → Apps** and, if ticked (on by default), start with Windows. If another copy of FastRevers is running, the installer closes it and takes over its settings and exceptions. The installed and the portable versions update themselves the same way. For a silent install: `FastRevers-Setup.exe --quiet` (start with Windows stays as it was).
 
 **Portable version:**
 
@@ -213,7 +213,7 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 
 ## Windows
 
-**Установщик или портативная — одна и та же программа.** `FastRevers-Setup.exe` ставит её только для вас, без прав администратора: в `%LOCALAPPDATA%\Programs\FastRevers`, с ярлыком в «Пуске», записью в **Параметры → Приложения** и, если отмечено (по умолчанию да), автозапуском. Если уже запущена другая копия FastRevers, установщик закроет её и перенесёт её настройки и исключения. Установленная и портативная версии обновляются одинаково. Тихая установка: `FastRevers-Setup.exe --quiet`.
+**Установщик или портативная — одна и та же программа.** `FastRevers-Setup.exe` ставит её только для вас, без прав администратора: в `%LOCALAPPDATA%\Programs\FastRevers`, с ярлыком в «Пуске», записью в **Параметры → Приложения** и, если отмечено (по умолчанию да), автозапуском. Если уже запущена другая копия FastRevers, установщик закроет её и перенесёт её настройки и исключения. Установленная и портативная версии обновляются одинаково. Тихая установка: `FastRevers-Setup.exe --quiet` (автозапуск остаётся таким, каким был).
 
 ### Запуск портативной версии
 

@@ -2188,7 +2188,9 @@ int RunSetup(bool quiet)
     if (_wcsicmp(self.c_str(), target.c_str()) == 0) return 0;  // already the installed copy
     const bool again = HasUninstallEntry();
     const std::wstring runWas = RunTarget();
-    BOOL startup = TRUE;  // on by default: a layout fixer is useful from the first login
+    // Ticked by default in the window: a layout fixer is useful from the first login. A silent install (winget)
+    // asks nothing, so start with Windows stays as it was.
+    BOOL startup = quiet ? !runWas.empty() : TRUE;
     if (!quiet) {
         std::wstring text = T(L"Папка: ", L"Folder: ") + dir + L"\n\n" +
                             T(L"Только для вас, права администратора не нужны. Удалить можно в «Параметры» → "
@@ -2219,7 +2221,8 @@ int RunSetup(bool quiet)
     if (startup) {
         std::wstring v = Quoted(target);
         RegSetKeyValueW(HKEY_CURRENT_USER, kRunKey, kRunName, REG_SZ, v.c_str(), (DWORD)((v.size() + 1) * 2));
-        RegDeleteKeyValueW(HKEY_CURRENT_USER, kApprovedKey, kRunName);
+        // Turned off in Task Manager > Startup: only the user's own tick in the window undoes that.
+        if (!quiet) RegDeleteKeyValueW(HKEY_CURRENT_USER, kApprovedKey, kRunName);
     } else if (_wcsicmp(runWas.c_str(), target.c_str()) == 0) {
         RegDeleteKeyValueW(HKEY_CURRENT_USER, kRunKey, kRunName);
     }

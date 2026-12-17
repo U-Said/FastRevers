@@ -130,7 +130,7 @@ jobs:
           $v = [regex]::Match((Get-Content core\ls_core.h -Raw), 'LS_VERSION "([^"]+)"').Groups[1].Value
           if ((Get-ItemProperty $k).DisplayVersion -ne $v) { throw "Settings > Apps shows $((Get-ItemProperty $k).DisplayVersion), not $v" }
           if (-not (Test-Path $lnk)) { throw 'no Start menu shortcut' }
-          if ((Get-ItemProperty $run -ErrorAction SilentlyContinue).FastRevers -ne "`"$d\FastRevers.exe`"") { throw 'no start with Windows' }
+          if ((Get-ItemProperty $run -ErrorAction SilentlyContinue).FastRevers) { throw 'a silent install must not turn on start with Windows' }
           $u = Start-Process "$d\FastRevers.exe" -ArgumentList '--uninstall', '--quiet' -Wait -PassThru
           if ($u.ExitCode) { throw "uninstall: exit $($u.ExitCode)" }
           if ((Test-Path "$d\FastRevers.exe") -or (Test-Path $k) -or (Test-Path $lnk) -or (Get-ItemProperty $run -ErrorAction SilentlyContinue).FastRevers) { throw 'uninstall left something' }
