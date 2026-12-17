@@ -39,7 +39,11 @@ const wchar_t kMutex[] = L"Local\\FR_UpdateTest";
 #endif
 const wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const wchar_t kApprovedKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
+#ifndef LS_TEST_UPDATE
 const wchar_t kRunName[] = L"FastRevers";
+#else
+const wchar_t kRunName[] = L"FastRevers-Test";  // the test build never touches the real program's start with Windows
+#endif
 const wchar_t kStartupTaskId[] = L"FastReversStartup";  // windows.startupTask in windows/msix/AppxManifest.xml
 
 // Earlier names of the program, newest first: 2.1.x was LiteSwitcher, 2.0.x was LS. Their settings and
@@ -1236,7 +1240,11 @@ void WarnScriptVersion()
 // so the check runs only after the user said yes in the window at first start (or ticked it in the menu).
 // The request is a plain GET of fastrevers.com/version.json with the User-Agent "FastRevers": nothing typed,
 // no settings, no identifiers. The Store package does not check: the Store updates it.
-enum class Channel { Portable, Scoop, Winget, Store };
+// Installed = put in place by FastRevers-Setup.exe (%LOCALAPPDATA%\Programs\FastRevers); it updates itself in
+// that folder exactly like the portable copy does next to its own exe.
+enum class Channel { Portable, Installed, Scoop, Winget, Store };
+
+std::wstring InstallDir();
 
 Channel GetChannel()
 {
@@ -1245,8 +1253,13 @@ Channel GetChannel()
     for (auto &c : e) c = (wchar_t)towlower(c);
     if (e.find(L"\\scoop\\apps\\fastrevers\\") != std::wstring::npos) return Channel::Scoop;
     if (e.find(L"\\microsoft\\winget\\packages\\") != std::wstring::npos) return Channel::Winget;
+    std::wstring exeDir = g_exe.substr(0, g_exe.find_last_of(L"\\/"));
+    if (_wcsicmp(exeDir.c_str(), InstallDir().c_str()) == 0) return Channel::Installed;
     return Channel::Portable;
 }
+
+// Updates are installed by FastRevers itself (not by a package manager or the Store).
+bool SelfUpdating() { Channel c = GetChannel(); return c == Channel::Portable || c == Channel::Installed; }
 
 #if defined(_M_ARM64)
 const char kZipName[] = "FastRevers-Windows-arm64.zip";
@@ -1409,7 +1422,7 @@ void OnChecked(CheckJob *job)
             if (Ask(title.c_str(), T(L"У вас версия " TEXT(LS_VERSION) L".", L"You have version " TEXT(LS_VERSION) L"."),
                     b, 2, IDYES) == IDYES)
                 InstallUpdate();
-        } else if (g_updAuto && GetChannel() == Channel::Portable) {
+        } else if (g_updAuto && SelfUpdating()) {
             g_updPending = true;  // installed by itself (TryAutoInstall); the new version then says so in a balloon
             TryAutoInstall();
         } else {
@@ -1529,6 +1542,7 @@ void InstallUpdate()
         ShowPackageCommand(L"winget", L"winget upgrade U-Said.FastRevers");
         return;
     case Channel::Portable:
+    case Channel::Installed:
         break;
     }
     g_updBusy = true;
@@ -1936,7 +1950,7 @@ void ShowMenu()
     if (updates) {
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
         add(IDM_UPD_CHECK, T(L"Проверять обновления", L"Check for updates"), g_updOn == 1);
-        if (GetChannel() == Channel::Portable) {  // Scoop and winget update FastRevers themselves
+        if (SelfUpdating()) {  // Scoop and winget update FastRevers themselves
             add(IDM_UPD_AUTO, T(L"Устанавливать обновления автоматически", L"Install updates automatically"),
                 g_updAuto && g_updOn == 1);
             if (g_updOn != 1) EnableMenuItem(m, IDM_UPD_AUTO, MF_BYCOMMAND | MF_GRAYED);
@@ -2018,6 +2032,266 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     }
     return DefWindowProcW(h, msg, wp, lp);
+}
+
+// ------------------------------------------------------------------ installer: FastRevers-Setup.exe
+// The installer is FastRevers.exe itself under the name FastRevers-Setup.exe (or run with --install), so the
+// installed and the portable program are always the very same build. It installs for the current user only,
+// with no administrator rights: %LOCALAPPDATA%\Programs\FastRevers, a Start menu shortcut, an entry in
+// Settings > Apps (HKCU ...\Uninstall\FastRevers) and, if ticked, start with Windows. Settings stay next to the
+// exe, as in the portable copy. --quiet (or /S) installs or uninstalls with no windows (for winget).
+#ifndef LS_TEST_UPDATE
+const wchar_t kUninstKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\FastRevers";
+const wchar_t kInstallFolder[] = L"FastRevers";
+const wchar_t kShortcutName[] = L"FastRevers.lnk";
+#else  // the update test build installs next to nothing of the real program
+const wchar_t kUninstKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\FastRevers-Test";
+const wchar_t kInstallFolder[] = L"FastRevers-Test";
+const wchar_t kShortcutName[] = L"FastRevers Test.lnk";
+#endif
+
+std::wstring KnownDir(REFKNOWNFOLDERID id)
+{
+    std::wstring dir;
+    PWSTR p = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(id, KF_FLAG_CREATE, nullptr, &p))) dir = p;
+    CoTaskMemFree(p);
+    return dir;
+}
+
+std::wstring InstallDir()
+{
+    static std::wstring dir = KnownDir(FOLDERID_UserProgramFiles) + L"\\" + kInstallFolder;
+    return dir;
+}
+
+std::wstring OwnExe()
+{
+    wchar_t buf[MAX_PATH * 4];
+    DWORD n = GetModuleFileNameW(nullptr, buf, ARRAYSIZE(buf));
+    return std::wstring(buf, n);
+}
+
+std::wstring FolderOf(const std::wstring &path) { return path.substr(0, path.find_last_of(L"\\/")); }
+
+// Closes the running FastRevers (any copy); returns the path of its exe, or "" when none was running.
+std::wstring CloseRunning()
+{
+    HWND w = FindWindowW(kWndClass, nullptr);
+    DWORD pid = 0;
+    if (!w || !GetWindowThreadProcessId(w, &pid)) return {};
+    std::wstring exe;
+    if (HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid)) {
+        wchar_t path[MAX_PATH * 4];
+        DWORD n = ARRAYSIZE(path);
+        if (QueryFullProcessImageNameW(p, 0, path, &n)) exe.assign(path, n);
+        PostMessageW(w, WM_CLOSE, 0, 0);
+        WaitForSingleObject(p, 5000);
+        CloseHandle(p);
+    }
+    return exe;
+}
+
+// The path the Run value starts, without quotes; "" when there is none.
+std::wstring RunTarget()
+{
+    wchar_t value[MAX_PATH * 4];
+    DWORD size = sizeof(value);
+    if (RegGetValueW(HKEY_CURRENT_USER, kRunKey, kRunName, RRF_RT_REG_SZ, nullptr, value, &size) != ERROR_SUCCESS)
+        return {};
+    std::wstring v = value;
+    if (!v.empty() && v[0] == L'"') v = v.substr(1, v.find(L'"', 1) - 1);
+    return v;
+}
+
+void SetRegString(HKEY k, const wchar_t *name, const std::wstring &v)
+{
+    RegSetValueExW(k, name, 0, REG_SZ, (const BYTE *)v.c_str(), (DWORD)((v.size() + 1) * sizeof(wchar_t)));
+}
+
+void SetRegDword(HKEY k, const wchar_t *name, DWORD v) { RegSetValueExW(k, name, 0, REG_DWORD, (const BYTE *)&v, 4); }
+
+bool HasUninstallEntry()
+{
+    HKEY k;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kUninstKey, 0, KEY_READ, &k) != ERROR_SUCCESS) return false;
+    RegCloseKey(k);
+    return true;
+}
+
+// The entry in Settings > Apps. Rewritten at every start of the installed copy, so it shows the version that
+// the program updated itself to.
+void WriteUninstallEntry(const std::wstring &exe)
+{
+    HKEY k;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, kUninstKey, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &k, nullptr) !=
+        ERROR_SUCCESS)
+        return;
+    WIN32_FILE_ATTRIBUTE_DATA fa{};
+    GetFileAttributesExW(exe.c_str(), GetFileExInfoStandard, &fa);
+    SetRegString(k, L"DisplayName", L"FastRevers");
+    SetRegString(k, L"DisplayVersion", TEXT(LS_VERSION));
+    SetRegString(k, L"Publisher", L"U-Said");
+    SetRegString(k, L"DisplayIcon", exe);
+    SetRegString(k, L"InstallLocation", FolderOf(exe));
+    SetRegString(k, L"UninstallString", Quoted(exe) + L" --uninstall");
+    SetRegString(k, L"QuietUninstallString", Quoted(exe) + L" --uninstall --quiet");
+    SetRegString(k, L"URLInfoAbout", L"https://fastrevers.com");
+    SetRegString(k, L"HelpLink", L"https://github.com/U-Said/FastRevers");
+    SetRegDword(k, L"NoModify", 1);
+    SetRegDword(k, L"NoRepair", 1);
+    SetRegDword(k, L"EstimatedSize", (fa.nFileSizeLow + 1023) / 1024);
+    RegCloseKey(k);
+}
+
+bool MakeShortcut(const std::wstring &exe, const std::wstring &lnk)
+{
+    Microsoft::WRL::ComPtr<IShellLinkW> link;
+    Microsoft::WRL::ComPtr<IPersistFile> file;
+    if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&link)))) return false;
+    link->SetPath(exe.c_str());
+    link->SetWorkingDirectory(FolderOf(exe).c_str());
+    link->SetDescription(T(L"Исправляет раскладку клавиатуры", L"Fixes the keyboard layout"));
+    link->SetIconLocation(exe.c_str(), 0);
+    return SUCCEEDED(link.As(&file)) && SUCCEEDED(file->Save(lnk.c_str(), TRUE));
+}
+
+// A window with our own buttons and a check box; returns the button pressed, *checked gets the box.
+int AskCheck(const wchar_t *title, const std::wstring &text, const wchar_t *check, BOOL *checked,
+             const TASKDIALOG_BUTTON *buttons, UINT count, int def)
+{
+    TASKDIALOGCONFIG c{sizeof(c)};
+    c.hInstance = g_inst;
+    c.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | (*checked ? TDF_VERIFICATION_FLAG_CHECKED : 0);
+    c.pszWindowTitle = L"FastRevers";
+    c.pszMainIcon = MAKEINTRESOURCEW(IDI_LS);
+    c.pszMainInstruction = title;
+    c.pszContent = text.c_str();
+    c.pszVerificationText = check;
+    c.cButtons = count;
+    c.pButtons = buttons;
+    c.nDefaultButton = def;
+    int pressed = IDCANCEL;
+    if (FAILED(TaskDialogIndirect(&c, &pressed, nullptr, checked))) return IDCANCEL;
+    return pressed;
+}
+
+int Fail(bool quiet, const wchar_t *text)
+{
+    if (!quiet) MessageBoxW(nullptr, text, L"FastRevers", MB_ICONERROR);
+    return 1;
+}
+
+int RunSetup(bool quiet)
+{
+    const std::wstring self = OwnExe(), dir = InstallDir(), target = dir + L"\\FastRevers.exe";
+    if (_wcsicmp(self.c_str(), target.c_str()) == 0) return 0;  // already the installed copy
+    const bool again = HasUninstallEntry();
+    const std::wstring runWas = RunTarget();
+    BOOL startup = TRUE;  // on by default: a layout fixer is useful from the first login
+    if (!quiet) {
+        std::wstring text = T(L"Папка: ", L"Folder: ") + dir + L"\n\n" +
+                            T(L"Только для вас, права администратора не нужны. Удалить можно в «Параметры» → "
+                              L"«Приложения». Портативная версия (FastRevers-Windows.zip) работает и без установки.",
+                              L"For you only, no administrator rights needed. Remove it in Settings > Apps. The "
+                              L"portable version (FastRevers-Windows.zip) works without installing.");
+        const TASKDIALOG_BUTTON b[] = {{IDOK, again ? T(L"Переустановить", L"Reinstall") : T(L"Установить", L"Install")},
+                                       {IDCANCEL, T(L"Отмена", L"Cancel")}};
+        if (AskCheck(T(L"Установить FastRevers " TEXT(LS_VERSION) L"?", L"Install FastRevers " TEXT(LS_VERSION) L"?"),
+                     text, T(L"Запускать вместе с Windows", L"Start with Windows"), &startup, b, 2, IDOK) != IDOK)
+            return 2;
+    }
+    const std::wstring wasRunning = CloseRunning();
+    SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
+    bool copied = false;
+    for (int i = 0; i < 20 && !(copied = CopyFileW(self.c_str(), target.c_str(), FALSE) != 0); i++) Sleep(250);
+    if (!copied)
+        return Fail(quiet, T(L"Не удалось скопировать FastRevers.exe в папку программы.",
+                             L"Could not copy FastRevers.exe to the program folder."));
+    DeleteFileW((target + L".old").c_str());
+    // Settings of the copy used so far (the one that was running, or the one that starts with Windows) come along,
+    // unless the installed copy already has its own.
+    for (const std::wstring &from : {wasRunning, runWas}) {
+        if (from.empty() || _wcsicmp(FolderOf(from).c_str(), dir.c_str()) == 0) continue;
+        for (const wchar_t *f : {L"\\FastRevers.ini", L"\\exceptions.txt"})
+            if (!Exists(dir + f)) CopyFileW((FolderOf(from) + f).c_str(), (dir + f).c_str(), TRUE);
+    }
+    if (startup) {
+        std::wstring v = Quoted(target);
+        RegSetKeyValueW(HKEY_CURRENT_USER, kRunKey, kRunName, REG_SZ, v.c_str(), (DWORD)((v.size() + 1) * 2));
+        RegDeleteKeyValueW(HKEY_CURRENT_USER, kApprovedKey, kRunName);
+    } else if (_wcsicmp(runWas.c_str(), target.c_str()) == 0) {
+        RegDeleteKeyValueW(HKEY_CURRENT_USER, kRunKey, kRunName);
+    }
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    MakeShortcut(target, KnownDir(FOLDERID_Programs) + L"\\" + kShortcutName);
+    WriteUninstallEntry(target);
+    if (quiet) return 0;
+    STARTUPINFOW si{sizeof(si)};
+    PROCESS_INFORMATION pi{};
+    std::wstring cmd = Quoted(target);
+    if (CreateProcessW(target.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, dir.c_str(), &si, &pi)) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    }
+    return 0;
+}
+
+int RunUninstall(bool quiet)
+{
+    const std::wstring self = OwnExe(), dir = InstallDir(), target = dir + L"\\FastRevers.exe";
+    BOOL wipe = FALSE;  // settings and exceptions stay unless the user ticks the box
+    if (!quiet) {
+        std::wstring text = T(L"Программа, ярлык в «Пуске» и автозапуск будут удалены. Если оставить настройки и "
+                              L"исключения, они останутся в папке ",
+                              L"The program, its Start menu shortcut and start with Windows are removed. Settings and "
+                              L"exceptions you keep stay in ") + dir + L".";
+        const TASKDIALOG_BUTTON b[] = {{IDOK, T(L"Удалить", L"Remove")}, {IDCANCEL, T(L"Отмена", L"Cancel")}};
+        if (AskCheck(T(L"Удалить FastRevers?", L"Remove FastRevers?"), text,
+                     T(L"Удалить также настройки и исключения", L"Also delete settings and exceptions"), &wipe, b, 2,
+                     IDCANCEL) != IDOK)
+            return 2;
+    }
+    CloseRunning();
+    if (_wcsicmp(FolderOf(RunTarget()).c_str(), dir.c_str()) == 0) {
+        RegDeleteKeyValueW(HKEY_CURRENT_USER, kRunKey, kRunName);
+        RegDeleteKeyValueW(HKEY_CURRENT_USER, kApprovedKey, kRunName);
+    }
+    DeleteFileW((KnownDir(FOLDERID_Programs) + L"\\" + kShortcutName).c_str());
+    RegDeleteTreeW(HKEY_CURRENT_USER, kUninstKey);
+    // A running exe cannot be deleted, but it can be moved: this copy goes to the temporary folder (the same
+    // disk), which Windows cleans by itself; an earlier leftover is deleted now.
+    wchar_t tmp[MAX_PATH + 1];
+    std::wstring temp(tmp, GetTempPathW(ARRAYSIZE(tmp), tmp));
+    DeleteFileW((temp + L"FastRevers-uninstall.exe").c_str());
+    if (_wcsicmp(self.c_str(), target.c_str()) == 0)
+        MoveFileExW(self.c_str(), (temp + L"FastRevers-uninstall.exe").c_str(), MOVEFILE_REPLACE_EXISTING);
+    else
+        DeleteFileW(target.c_str());
+    DeleteFileW((target + L".old").c_str());
+    if (wipe) {
+        DeleteFileW((dir + L"\\FastRevers.ini").c_str());
+        DeleteFileW((dir + L"\\exceptions.txt").c_str());
+    }
+    RemoveDirectoryW(dir.c_str());  // only when nothing is left in it
+    if (!quiet) MessageBoxW(nullptr, T(L"FastRevers удалён.", L"FastRevers has been removed."), L"FastRevers", MB_ICONINFORMATION);
+    return 0;
+}
+
+bool HasArg(int argc, LPWSTR *argv, const wchar_t *a)
+{
+    for (int i = 1; argv && i < argc; i++)
+        if (_wcsicmp(argv[i], a) == 0) return true;
+    return false;
+}
+
+// FastRevers-Setup.exe, FastRevers-Setup-arm64.exe, or any name with "setup" in it (a browser may add " (1)").
+bool IsSetupName()
+{
+    std::wstring name = OwnExe();
+    name = name.substr(name.find_last_of(L"\\/") + 1);
+    for (auto &c : name) c = (wchar_t)towlower(c);
+    return name.find(L"setup") != std::wstring::npos;
 }
 
 // ------------------------------------------------------------------ self-test: FastRevers.exe --selftest report.txt
@@ -2139,6 +2413,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int)
     int argc = 0;
     LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (argv && argc >= 3 && wcscmp(argv[1], L"--selftest") == 0) return SelfTest(argv[2]);
+    const bool quiet = HasArg(argc, argv, L"--quiet") || HasArg(argc, argv, L"/S");
+    if (HasArg(argc, argv, L"--uninstall")) return RunUninstall(quiet);
+    if (HasArg(argc, argv, L"--install") || IsSetupName()) return RunSetup(quiet);
     if (argv && argc >= 3 && wcscmp(argv[1], L"--after-update") == 0) {  // the previous version replaced itself
         if (HANDLE prev = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)_wtoi(argv[2]))) {
             WaitForSingleObject(prev, 15000);
@@ -2165,6 +2442,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int)
         std::wstring old = g_exe + L".old";
         for (int i = 0; i < 20 && Exists(old) && !DeleteFileW(old.c_str()); i++) Sleep(250);
     }
+    // The version it may have updated itself to; a portable copy unzipped into the same folder gets no entry.
+    if (GetChannel() == Channel::Installed && HasUninstallEntry()) WriteUninstallEntry(g_exe);
     LoadUpdateOptions();
     g_optAuto = ReadOption(L"Auto", 1);
     g_optShift = ReadOption(L"DoubleShift", 1);

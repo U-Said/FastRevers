@@ -23,8 +23,10 @@ Typed `ghbdtn` when you meant «привет»? FastRevers notices it when you p
 
 | System | File |
 |---|---|
-| **Windows 10/11** on Intel or AMD (x64) | [FastRevers-Windows.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows.zip) |
-| **Windows 11 on ARM**: Snapdragon (Surface Pro 11/12 etc.) | [FastRevers-Windows-arm64.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows-arm64.zip) |
+| **Windows 10/11**, installer (x64) | [FastRevers-Setup.exe](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Setup.exe) |
+| **Windows 11 on ARM**, installer | [FastRevers-Setup-arm64.exe](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Setup-arm64.exe) |
+| **Windows 10/11** on Intel or AMD (x64), portable | [FastRevers-Windows.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows.zip) |
+| **Windows 11 on ARM**: Snapdragon (Surface Pro 11/12 etc.), portable | [FastRevers-Windows-arm64.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows-arm64.zip) |
 | **macOS 11+**, Apple Silicon and Intel | [FastRevers-macOS.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-macOS.zip) |
 | **Linux** x64 (most distributions, glibc and musl; X11 and Wayland) | [FastRevers-Linux-x64.tar.gz](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Linux-x64.tar.gz) |
 | **Linux** ARM64 | [FastRevers-Linux-arm64.tar.gz](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Linux-arm64.tar.gz) |
@@ -40,6 +42,10 @@ Nothing else to install: no AutoHotkey, no Hammerspoon, no libraries.
 ![FastRevers at a glance: getting started, keys, good to know](docs/billboard-en.png)
 
 ## Windows (English)
+
+**Installer or portable: the same program.** `FastRevers-Setup.exe` installs it for you only, with no administrator rights: into `%LOCALAPPDATA%\Programs\FastRevers`, with a Start menu shortcut, an entry in **Settings → Apps** and, if ticked (on by default), start with Windows. If another copy of FastRevers is running, the installer closes it and takes over its settings and exceptions. The installed and the portable versions update themselves the same way. For a silent install: `FastRevers-Setup.exe --quiet`.
+
+**Portable version:**
 
 1. Unzip the archive for your CPU into a folder that is not synced to the cloud, for example `%LOCALAPPDATA%\Programs\FastRevers` (paste this path into the File Explorer address bar), and run `FastRevers.exe`. If Windows says “Windows protected your PC”, click **More info → Run anyway**: the app is not signed with a paid certificate.
 2. The FastRevers icon appears next to the clock. To start it automatically, tick **Start with Windows** in its menu.
@@ -109,7 +115,9 @@ The same FastRevers inside the browser: for Chrome, Edge, Opera, Yandex Browser,
 
 ## Uninstall
 
-**Windows**
+**Windows, installed version:** **Settings → Apps → FastRevers → Uninstall**. Tick “Also delete settings and exceptions” if you do not need them; otherwise they stay in `%LOCALAPPDATA%\Programs\FastRevers`. Silent: `"%LOCALAPPDATA%\Programs\FastRevers\FastRevers.exe" --uninstall --quiet` (keeps settings and exceptions).
+
+**Windows, portable version**
 
 1. Untick **Start with Windows** in the icon's menu and choose **Exit**.
 2. Delete the folder with `FastRevers.exe`; `FastRevers.ini` and `exceptions.txt` are there too.
@@ -185,8 +193,10 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 
 | Система | Файл |
 |---|---|
-| **Windows 10/11** на Intel или AMD (x64) | [FastRevers-Windows.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows.zip) |
-| **Windows 11 на ARM**: Snapdragon (Surface Pro 11/12 и др.) | [FastRevers-Windows-arm64.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows-arm64.zip) |
+| **Windows 10/11**, установщик (x64) | [FastRevers-Setup.exe](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Setup.exe) |
+| **Windows 11 на ARM**, установщик | [FastRevers-Setup-arm64.exe](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Setup-arm64.exe) |
+| **Windows 10/11** на Intel или AMD (x64), портативная | [FastRevers-Windows.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows.zip) |
+| **Windows 11 на ARM**: Snapdragon (Surface Pro 11/12 и др.), портативная | [FastRevers-Windows-arm64.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Windows-arm64.zip) |
 | **macOS 11+**, Apple Silicon и Intel | [FastRevers-macOS.zip](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-macOS.zip) |
 | **Linux** x64 (большинство дистрибутивов, glibc и musl; X11 и Wayland) | [FastRevers-Linux-x64.tar.gz](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Linux-x64.tar.gz) |
 | **Linux** ARM64 | [FastRevers-Linux-arm64.tar.gz](https://github.com/U-Said/FastRevers/releases/latest/download/FastRevers-Linux-arm64.tar.gz) |
@@ -203,7 +213,9 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 
 ## Windows
 
-### Запуск
+**Установщик или портативная — одна и та же программа.** `FastRevers-Setup.exe` ставит её только для вас, без прав администратора: в `%LOCALAPPDATA%\Programs\FastRevers`, с ярлыком в «Пуске», записью в **Параметры → Приложения** и, если отмечено (по умолчанию да), автозапуском. Если уже запущена другая копия FastRevers, установщик закроет её и перенесёт её настройки и исключения. Установленная и портативная версии обновляются одинаково. Тихая установка: `FastRevers-Setup.exe --quiet`.
+
+### Запуск портативной версии
 
 1. Скачайте архив для своего процессора и распакуйте в папку, которая не синхронизируется с облаком, например `%LOCALAPPDATA%\Programs\FastRevers` (вставьте этот путь в адресную строку Проводника).
 2. Запустите `FastRevers.exe`. Если Windows покажет «Система Windows защитила ваш компьютер», нажмите **Подробнее → Выполнить в любом случае**: программа не подписана платным сертификатом.
@@ -289,7 +301,9 @@ sh FastRevers-Linux-x64/install.sh
 
 ## Удаление
 
-**Windows**
+**Windows, установленная версия:** **Параметры → Приложения → FastRevers → Удалить**. Отметьте «Удалить также настройки и исключения», если они не нужны; иначе они останутся в `%LOCALAPPDATA%\Programs\FastRevers`. Без окон: `"%LOCALAPPDATA%\Programs\FastRevers\FastRevers.exe" --uninstall --quiet` (настройки и исключения остаются).
+
+**Windows, портативная версия**
 
 1. В меню значка снимите **Запускать вместе с Windows** и выберите **Выход**.
 2. Удалите папку с `FastRevers.exe` — там же лежат `FastRevers.ini` и `exceptions.txt`.

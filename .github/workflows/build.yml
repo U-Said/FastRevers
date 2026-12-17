@@ -23,10 +23,12 @@ jobs:
           - arch: x64
             runner: windows-latest
             zip: FastRevers-Windows.zip
+            setup: FastRevers-Setup.exe
             machine: '0x8664'
           - arch: ARM64
             runner: windows-11-arm
             zip: FastRevers-Windows-arm64.zip
+            setup: FastRevers-Setup-arm64.exe
             machine: '0xAA64'
     runs-on: ${{ matrix.runner }}
     steps:
@@ -108,14 +110,42 @@ jobs:
           if ($sig.Status -ne 'Valid') { throw 'the signed exe has no valid signature' }
           Copy-Item signed\FastRevers.exe build\Release\FastRevers.exe -Force
 
+      # The installer is the same (signed) FastRevers.exe under another name: run as *Setup*.exe it installs itself.
       - name: Package
         shell: pwsh
-        run: Compress-Archive -Path build\Release\FastRevers.exe, LICENSE -DestinationPath ${{ matrix.zip }}
+        run: |
+          Compress-Archive -Path build\Release\FastRevers.exe, LICENSE -DestinationPath ${{ matrix.zip }}
+          Copy-Item build\Release\FastRevers.exe ${{ matrix.setup }}
+
+      # Install and uninstall with no windows (the switches winget uses), then check what is left.
+      - name: Installer test
+        shell: pwsh
+        run: |
+          $d = "$env:LOCALAPPDATA\Programs\FastRevers"; $k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FastRevers'
+          $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $lnk = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\FastRevers.lnk"
+          $p = Start-Process .\${{ matrix.setup }} -ArgumentList '--quiet' -Wait -PassThru
+          if ($p.ExitCode) { throw "setup: exit $($p.ExitCode)" }
+          if (-not (Test-Path "$d\FastRevers.exe")) { throw 'not installed' }
+          if ((Get-FileHash "$d\FastRevers.exe").Hash -ne (Get-FileHash .\${{ matrix.setup }}).Hash) { throw 'installed exe differs' }
+          $v = [regex]::Match((Get-Content core\ls_core.h -Raw), 'LS_VERSION "([^"]+)"').Groups[1].Value
+          if ((Get-ItemProperty $k).DisplayVersion -ne $v) { throw "Settings > Apps shows $((Get-ItemProperty $k).DisplayVersion), not $v" }
+          if (-not (Test-Path $lnk)) { throw 'no Start menu shortcut' }
+          if ((Get-ItemProperty $run -ErrorAction SilentlyContinue).FastRevers -ne "`"$d\FastRevers.exe`"") { throw 'no start with Windows' }
+          $u = Start-Process "$d\FastRevers.exe" -ArgumentList '--uninstall', '--quiet' -Wait -PassThru
+          if ($u.ExitCode) { throw "uninstall: exit $($u.ExitCode)" }
+          if ((Test-Path "$d\FastRevers.exe") -or (Test-Path $k) -or (Test-Path $lnk) -or (Get-ItemProperty $run -ErrorAction SilentlyContinue).FastRevers) { throw 'uninstall left something' }
+          'installer: OK'
 
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.zip }}
           path: ${{ matrix.zip }}
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.setup }}
+          path: ${{ matrix.setup }}
           retention-days: 30
 
   macos:
@@ -289,6 +319,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: FastRevers-*.zip
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: FastRevers-Setup*.exe
           merge-multiple: true
       - uses: actions/download-artifact@v4
         if: env.LINUX_IN_RELEASE == 'true'
