@@ -21,6 +21,7 @@
 #include "proto.h"
 
 static int kb = -1, out = -1, sock = -1, cur = 0, fails = 0;
+static int remote;  /* keys come from the helper ("K code value"), as from a remote desktop program on X11 */
 static char learned[256], layouts[128], options[32] = "T 1 1 0 1";
 
 static void say(const char *s);
@@ -106,6 +107,13 @@ static void pump(int quiet_ms)
 
 static void key(int code, int down)
 {
+    if (remote) {
+        char l[32];
+        snprintf(l, sizeof l, "K %d %d", code, down);
+        say(l);
+        pump(15);
+        return;
+    }
     struct input_event ev[2];
     memset(ev, 0, sizeof ev);
     ev[0].type = EV_KEY; ev[0].code = (unsigned short)code; ev[0].value = down;
@@ -286,6 +294,13 @@ int main(int argc, char **argv)
     pump(200); ngot = 0;
     cur = 0; type("akuo "); expect("Hebrew: akuo -> שלום", 5, "akuo ", 1);
     cur = 1; type("hello "); expect("Hebrew: hello typed in Hebrew -> English", 6, "hello ", 0);
+
+    set_layouts("en:us:- ru:ru:-");
+    pump(200); ngot = 0;
+    remote = 1;
+    cur = 0; type("ghbdtn "); expect("remote desktop: ghbdtn -> привет", 7, "ghbdtn ", 1);
+    cur = 0; type("vbh"); tap_shift(); tap_shift(); expect("remote desktop: double Shift fixes by hand", 3, "vbh", 1);
+    remote = 0;
 
     printf("%d failed\n", fails);
     if (!pipes)

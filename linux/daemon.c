@@ -347,6 +347,9 @@ static void run_update(void)
     }
 }
 
+static int agent_pick(void);
+static void queue_key(int code, int value);
+
 /* Lines a helper sends on its own; settings count only from the helper in use. */
 static void agent_line(int i, char *line)
 {
@@ -354,6 +357,13 @@ static void agent_line(int i, char *line)
         long a = active_uid();
         if (a < 0 || a == (long)g_ag[i].uid)
             run_update();
+        return;
+    }
+    if (line[0] == 'K' && line[1] == ' ') {  /* a key typed through a remote desktop program (see agent.c) */
+        int code = -1, value = -1;
+        if (agent_pick() == i && sscanf(line + 2, "%d %d", &code, &value) == 2 && code > 0 && code <= KEY_MAX &&
+            value >= 0 && value <= 2)
+            queue_key(code, value);
         return;
     }
     if (i != g_cur)
@@ -581,6 +591,12 @@ typedef struct { uint16_t code; int32_t value; } QEvent;
 static QEvent g_q[MAX_QUEUE];
 static int g_qhead, g_qlen;
 static int typed_meanwhile(void);
+
+static void queue_key(int code, int value)
+{
+    if (g_qlen < MAX_QUEUE)
+        g_q[g_qlen++] = (QEvent){(uint16_t)code, value};
+}
 
 /* Erase erase characters, switch to layout to, type the keys again. Not done (returns 0) when the user already
  * typed on: the Backspaces would erase the new letters. */
@@ -919,6 +935,8 @@ static int typed_meanwhile(void)
 {
     for (int i = g_ndev - 1; i >= 0; i--)
         dev_read(i);
+    if (g_cur >= 0 && agent_fill(g_cur))  /* keys passed by the helper (remote desktop) */
+        agent_drain(g_cur);
     for (int k = g_qhead; k < g_qlen; k++)
         if (g_q[k].value != 0 && g_q[k].code != KEY_LEFTSHIFT && g_q[k].code != KEY_RIGHTSHIFT)
             return 1;

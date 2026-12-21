@@ -7,7 +7,7 @@
 
 <a id="english"></a>
 
-**FastRevers™** is a lightweight keyboard layout switcher for Windows, macOS and Linux, a Punto Switcher alternative. It pairs English with Russian, Ukrainian or Hebrew (EN/RU, EN/UK, EN/HE). One small app, no installer on Windows and macOS: download, unzip, run.
+**FastRevers™** is a lightweight keyboard layout switcher for Windows, macOS and Linux, a Punto Switcher alternative. It pairs English with Russian, Ukrainian or Hebrew (EN/RU, EN/UK, EN/HE). One small app: on Windows an installer without administrator rights or a portable zip, on macOS download, unzip, run.
 
 > **LiteSwitcher is now FastRevers.** Since version 2.2 the app is called FastRevers (it was LS up to 2.1 and LiteSwitcher in 2.1), and this repository moved here from github.com/U-Said/LiteSwitcher; old links lead here. FastRevers takes over the settings, exceptions and autostart of the earlier version by itself.
 > **Beware:** LiteSwitcher.exe files in other GitHub repositories have nothing to do with this app, and VirusTotal detects them as a trojan. Do not download or run them.
@@ -177,7 +177,7 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 
 [English](#english) · Сайт: [fastrevers.com](https://fastrevers.com)
 
-**FastRevers™** — лёгкий переключатель раскладки для Windows, macOS и Linux, альтернатива Punto Switcher. Работает с парами «английская — русская», «английская — украинская» и «английская — иврит». Одна маленькая программа, в Windows и macOS без установки: скачали, распаковали, запустили.
+**FastRevers™** — лёгкий переключатель раскладки для Windows, macOS и Linux, альтернатива Punto Switcher. Работает с парами «английская — русская», «английская — украинская» и «английская — иврит». Одна маленькая программа: в Windows — установщик без прав администратора или портативный zip, в macOS — скачали, распаковали, запустили.
 
 > **LiteSwitcher теперь FastRevers.** С версии 2.2 программа называется FastRevers (до 2.1 — LS, в 2.1 — LiteSwitcher), а репозиторий переехал сюда с адреса github.com/U-Said/LiteSwitcher; старые ссылки ведут сюда же. Настройки, исключения и автозапуск прежней версии FastRevers переносит сам.
 > **Осторожно:** файлы LiteSwitcher.exe из других репозиториев GitHub к этой программе отношения не имеют, VirusTotal определяет их как троян. Не скачивайте и не запускайте их.
