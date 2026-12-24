@@ -365,7 +365,7 @@ typedef struct {
 } Lay;
 static Lay g_lay[FR_MAX_LAYOUTS];
 static int g_nlay;
-enum { BK_NONE, BK_KDE, BK_GNOME, BK_X11, BK_SWAY, BK_HYPR, BK_MANUAL };
+enum { BK_NONE, BK_KDE, BK_GNOME, BK_X11, BK_SWAY, BK_HYPR, BK_CINNAMON, BK_MANUAL };
 static int g_bk;
 
 static void svc_send_options(void)
@@ -751,6 +751,61 @@ static int kde_switch(int idx)
     return r >= 0;
 }
 
+/* --- Cinnamon on X11 (6.6 and later, which manages the layouts itself)
+ * Cinnamon remembers its current layout and applies it again each time the keyboard in use changes (our virtual
+ * keyboard after the real one or a remote desktop's one): a layout switched past it is lost after some 50 ms, in the
+ * middle of a word. So it is asked to switch. Older versions have no such methods and work as plain X11. */
+static int cinnamon_sources(int add, int *active)
+{
+    if (!g_bus)
+        return 0;
+    sd_bus_message *m = NULL;
+    sd_bus_error e = SD_BUS_ERROR_NULL;
+    int n = 0;
+    if (B.sd_bus_call_method(g_bus, "org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "GetInputSources", &e, &m, "") < 0) {
+        B.sd_bus_error_free(&e);
+        return 0;
+    }
+    if (B.sd_bus_message_enter_container(m, 'a', "(ssisssssssib)") > 0) {
+        const char *type, *id, *name, *brief, *flag, *xkb, *layout, *variant, *prefs;
+        int index, dupe, on;
+        while (B.sd_bus_message_read(m, "(ssisssssssib)", &type, &id, &index, &name, &brief, &flag, &xkb, &layout,
+                                     &variant, &prefs, &dupe, &on) > 0) {
+            if (add)
+                lay_add(layout, variant, name);
+            if (on && active)
+                *active = index;
+            n++;
+        }
+        B.sd_bus_message_exit_container(m);
+    }
+    B.sd_bus_message_unref(m);
+    return n;
+}
+
+/* Cinnamon puts at most three layouts into one X keymap; with more, the X group is not the index. */
+static int cinnamon_current(void)
+{
+    int group = x11_current(), active = -1;
+    if (g_nlay <= 3 && group >= 0 && group < g_nlay)
+        return group;
+    cinnamon_sources(0, &active);
+    return active;
+}
+
+static void cinnamon_switch(int idx)
+{
+    sd_bus_message *m = NULL;
+    sd_bus_error e = SD_BUS_ERROR_NULL;
+    B.sd_bus_call_method(g_bus, "org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "ActivateInputSourceIndex", &e, &m, "i", idx);
+    B.sd_bus_error_free(&e);
+    if (m) B.sd_bus_message_unref(m);
+    if (g_nlay <= 3 && x11_current() != idx) {  /* Cinnamon thought it was already on */
+        X.XkbLockGroup(X.dpy, 0x0100, (unsigned)idx);
+        X.XSync(X.dpy, 0);
+    }
+}
+
 /* --- GNOME and relatives: input sources in their settings, switched with the desktop's shortcut */
 static char g_gnSources[FR_MAX_LAYOUTS][64];
 
@@ -1035,7 +1090,8 @@ static void layouts_detect(void)
     else if ((desktop_has("GNOME") || desktop_has("Unity") || desktop_has("Budgie") || desktop_has("Pantheon")) &&
              have("gsettings") && gnome_layouts())
         g_bk = BK_GNOME;
-    else if (!is_wayland() && x11_open() && (x11_layouts(), g_nlay > 0)) g_bk = BK_X11;
+    else if (desktop_has("Cinnamon") && !is_wayland() && x11_open() && cinnamon_sources(1, NULL) > 0) g_bk = BK_CINNAMON;
+    else if (!is_wayland() && x11_open() && (g_nlay = 0, x11_layouts(), g_nlay > 0)) g_bk = BK_X11;
     else {
         manual_layouts();
         g_bk = BK_MANUAL;
@@ -1060,6 +1116,7 @@ static int current_index(void)
         return gnome_mru(order) ? order[0] : -1;
     }
     case BK_X11: return x11_current();
+    case BK_CINNAMON: return cinnamon_current();
     case BK_SWAY: return sway_current();
     case BK_HYPR: return hypr_current();
     case BK_MANUAL: return g_manualCur;
@@ -1102,6 +1159,7 @@ static void do_switch(int idx)
     }
     switch (g_bk) {
     case BK_KDE: kde_switch(idx); break;
+    case BK_CINNAMON: cinnamon_switch(idx); break;
     case BK_X11: X.XkbLockGroup(X.dpy, 0x0100, (unsigned)idx); X.XSync(X.dpy, 0); break;
     case BK_SWAY: {
         char n[16];
@@ -1817,7 +1875,7 @@ int main(int argc, char **argv)
         }
     }
     if (probe) {  /* shows what FastRevers finds in this session; changes nothing */
-        static const char *const names[] = {"none", "KDE", "GNOME", "X11", "Sway", "Hyprland", "manual"};
+        static const char *const names[] = {"none", "KDE", "GNOME", "X11", "Sway", "Hyprland", "Cinnamon", "manual"};
         dbus_load();
         layouts_detect();
         printf("desktop: %s, session: %s\nlayouts (%s):", getenv("XDG_CURRENT_DESKTOP") ? getenv("XDG_CURRENT_DESKTOP") : "?",
