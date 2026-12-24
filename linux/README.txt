@@ -38,6 +38,8 @@ Limits
     turn auto-switching off in the menu while typing passwords, or fix words by hand only.
   - On desktops whose layout cannot be read (not GNOME, KDE, Sway, Hyprland or X11) only the manual fix works.
   - Fixing selected text is not available on Linux.
+  - Typing through RustDesk on X11: choose the keyboard mode Map in RustDesk. In its other modes RustDesk itself
+    switches the layout while you type, and words cannot be fixed reliably.
 
 Remove
   sudo sh /opt/fastrevers/uninstall.sh
@@ -87,6 +89,8 @@ FastRevers исправляет слова, набранные не в той р
     на время ввода паролей выключите автопереключение в меню или исправляйте слова только вручную.
   - Где раскладку прочитать нельзя (не GNOME, KDE, Sway, Hyprland и не X11), работает только ручное исправление.
   - Исправление выделенного текста в Linux недоступно.
+  - Ввод через RustDesk в X11: выберите в RustDesk режим клавиатуры Map. В других режимах RustDesk сам
+    переключает раскладку, пока вы печатаете, и надёжно исправлять слова нельзя.
 
 Удаление
   sudo sh /opt/fastrevers/uninstall.sh
