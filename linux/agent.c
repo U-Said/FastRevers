@@ -552,6 +552,156 @@ static void x11_active_class(char *out, size_t cap)
     }
 }
 
+/* --- keys from remote desktop programs on X11 (RustDesk, VNC, on-screen keyboards)
+ * They type through XTest, not through a device in /dev/input, so the service does not see them. The helper watches
+ * the X input devices that have no device node (the XTest keyboard and pointer) and passes their key presses and
+ * clicks to the service as "K code value" (evdev codes); real keyboards are not passed: the service reads those
+ * itself. Nothing is stored or sent anywhere else. */
+typedef struct { int deviceid, mask_len; unsigned char *mask; } XIEventMask;
+typedef struct { int deviceid; char *name; int use, attachment, enabled, num_classes; void **classes; } XIDeviceInfo;
+typedef struct {
+    int type;
+    unsigned long serial;
+    int send_event;
+    void *display;
+    int extension, evtype;
+    unsigned int cookie;
+    void *data;
+} XGenericEventCookie;
+typedef struct {
+    int type;
+    unsigned long serial;
+    int send_event;
+    void *display;
+    int extension, evtype;
+    unsigned long time;
+    int deviceid, sourceid, detail, flags;
+} XIRawEventHead;
+enum { XI_HIERARCHY = 11, XI_RAW_KEY_PRESS = 13, XI_RAW_KEY_RELEASE = 14, XI_RAW_BUTTON_PRESS = 15, GENERIC_EVENT = 35,
+       XI_SLAVE_POINTER = 3, XI_SLAVE_KEYBOARD = 4, XI_FLOATING = 5, MAX_REMOTE = 16 };
+static struct {
+    void *dpy;
+    int opcode, n, ids[MAX_REMOTE];
+    int (*XQueryExtension)(void *, const char *, int *, int *, int *);
+    int (*XPending)(void *);
+    int (*XNextEvent)(void *, void *);
+    int (*XGetEventData)(void *, XGenericEventCookie *);
+    void (*XFreeEventData)(void *, XGenericEventCookie *);
+    int (*XConnectionNumber)(void *);
+    int (*XCloseDisplay)(void *);
+    int (*XIQueryVersion)(void *, int *, int *);
+    int (*XISelectEvents)(void *, unsigned long, XIEventMask *, int);
+    XIDeviceInfo *(*XIQueryDevice)(void *, int, int *);
+    void (*XIFreeDeviceInfo)(XIDeviceInfo *);
+    int (*XTestFakeKeyEvent)(void *, unsigned, int, unsigned long);  /* optional: libXtst */
+    int (*XIGetProperty)(void *, int, unsigned long, long, long, int, unsigned long, unsigned long *, int *,
+                         unsigned long *, unsigned long *, unsigned char **);
+} R;
+static int g_remotePrint;  /* "fastrevers --probe-remote": prints the passed keys instead of sending them */
+
+/* The slave devices with no "Device Node": XTest and other virtual input that the service cannot read. */
+static void remote_devices(void)
+{
+    R.n = 0;
+    int nd = 0;
+    XIDeviceInfo *d = R.XIQueryDevice(R.dpy, 0 /* XIAllDevices */, &nd);
+    if (!d)
+        return;
+    unsigned long node = X.XInternAtom(R.dpy, "Device Node", 0);
+    for (int i = 0; i < nd && R.n < MAX_REMOTE; i++) {
+        if (d[i].use != XI_SLAVE_KEYBOARD && d[i].use != XI_SLAVE_POINTER && d[i].use != XI_FLOATING)
+            continue;
+        if (d[i].name && !strcmp(d[i].name, FR_VIRTUAL_NAME))
+            continue;
+        unsigned long type = 0, items = 0, after = 0;
+        int fmt = 0;
+        unsigned char *data = NULL;
+        int has_node = R.XIGetProperty(R.dpy, d[i].deviceid, node, 0, 64, 0, 0 /* AnyPropertyType */, &type, &fmt,
+                                       &items, &after, &data) == 0 && type != 0;
+        if (data)
+            X.XFree(data);
+        if (!has_node)
+            R.ids[R.n++] = d[i].deviceid;
+    }
+    R.XIFreeDeviceInfo(d);
+}
+
+/* Opens a second X connection for the raw input events; returns its fd, or -1 (no X11, no XInput 2). */
+static int remote_open(void)
+{
+    if (R.dpy)
+        return R.XConnectionNumber(R.dpy);
+    if (!X.dpy)
+        return -1;
+    void *h = dlopen("libX11.so.6", RTLD_NOW), *hi = dlopen("libXi.so.6", RTLD_NOW);
+    if (!h || !hi)
+        return -1;
+#define RL(lib, f) R.f = (__typeof__(R.f))dlsym(lib, #f); if (!R.f) return -1;
+    RL(h, XQueryExtension) RL(h, XPending) RL(h, XNextEvent) RL(h, XGetEventData) RL(h, XFreeEventData)
+    RL(h, XConnectionNumber) RL(h, XCloseDisplay) RL(hi, XIQueryVersion) RL(hi, XISelectEvents) RL(hi, XIQueryDevice)
+    RL(hi, XIFreeDeviceInfo) RL(hi, XIGetProperty)
+#undef RL
+    void *dpy = X.XOpenDisplay(NULL);
+    if (!dpy)
+        return -1;
+    int ev, err, major = 2, minor = 2;
+    if (!R.XQueryExtension(dpy, "XInputExtension", &R.opcode, &ev, &err) || R.XIQueryVersion(dpy, &major, &minor) != 0) {
+        R.XCloseDisplay(dpy);
+        return -1;
+    }
+    unsigned char m[4] = {0};
+    m[XI_HIERARCHY >> 3] |= 1 << (XI_HIERARCHY & 7);
+    m[XI_RAW_KEY_PRESS >> 3] |= 1 << (XI_RAW_KEY_PRESS & 7);
+    m[XI_RAW_KEY_RELEASE >> 3] |= 1 << (XI_RAW_KEY_RELEASE & 7);
+    m[XI_RAW_BUTTON_PRESS >> 3] |= 1 << (XI_RAW_BUTTON_PRESS & 7);
+    XIEventMask em = {0 /* XIAllDevices */, sizeof m, m};
+    R.XISelectEvents(dpy, X.XDefaultRootWindow(dpy), &em, 1);
+    X.XFlush(dpy);
+    R.dpy = dpy;
+    void *ht = dlopen("libXtst.so.6", RTLD_NOW);
+    if (ht)
+        R.XTestFakeKeyEvent = (__typeof__(R.XTestFakeKeyEvent))dlsym(ht, "XTestFakeKeyEvent");
+    remote_devices();
+    return R.XConnectionNumber(dpy);
+}
+
+static int remote_device(int id)
+{
+    for (int i = 0; i < R.n; i++)
+        if (R.ids[i] == id)
+            return 1;
+    return 0;
+}
+
+static void remote_read(void)
+{
+    long ev[24];  /* XEvent */
+    while (R.XPending(R.dpy) > 0) {
+        R.XNextEvent(R.dpy, ev);
+        XGenericEventCookie *c = (XGenericEventCookie *)ev;
+        if (c->type != GENERIC_EVENT || c->extension != R.opcode || !R.XGetEventData(R.dpy, c))
+            continue;
+        if (c->evtype == XI_HIERARCHY) {
+            remote_devices();
+        } else {
+            const XIRawEventHead *r = (const XIRawEventHead *)c->data;
+            /* each event also comes once more for the master device: only the slave's copy is taken */
+            if (r->deviceid == r->sourceid && remote_device(r->sourceid)) {
+                int code = -1, value = 1;
+                if (c->evtype == XI_RAW_BUTTON_PRESS && r->detail >= 1 && r->detail <= 3)
+                    code = r->detail == 1 ? BTN_LEFT : r->detail == 2 ? BTN_MIDDLE : BTN_RIGHT;
+                else if (c->evtype != XI_RAW_BUTTON_PRESS && r->detail >= 8 && r->detail < 256 + 8)
+                    code = r->detail - 8, value = c->evtype == XI_RAW_KEY_PRESS;
+                if (code >= 0 && g_remotePrint)
+                    printf("K %d %d (device %d)\n", code, value, r->sourceid), fflush(stdout);
+                else if (code >= 0 && g_sock >= 0)
+                    svc_send("K %d %d", code, value);
+            }
+        }
+        R.XFreeEventData(R.dpy, c);
+    }
+}
+
 /* --- KDE Plasma */
 static int kde_layouts(void)
 {
@@ -1594,6 +1744,12 @@ static void svc_line(char *line)
         svc_send("C %d %d", idx, app_excluded());
     } else if (line[0] == 'S' && line[1] == ' ') {
         do_switch(atoi(line + 2));
+    } else if (line[0] == 'F' && line[1] == ' ') {  /* let go of a key still held by the remote desktop program */
+        int code = atoi(line + 2);
+        if (R.dpy && R.XTestFakeKeyEvent && code > 0 && code < 248) {
+            R.XTestFakeKeyEvent(R.dpy, (unsigned)code + 8, 0, 0);
+            X.XFlush(R.dpy);
+        }
     } else if (line[0] == 'L' && line[1] == ' ') {
         exceptions_ensure();
         FILE *f = fopen(g_exc, "a");
@@ -1644,6 +1800,21 @@ int main(int argc, char **argv)
         }
         if (!strcmp(argv[i], "--probe"))
             probe = 1;
+        if (!strcmp(argv[i], "--probe-remote")) {  /* for 10 s, prints the keys that remote desktop programs type */
+            g_remotePrint = 1;
+            int fd = is_wayland() || !x11_open() ? -1 : remote_open();
+            printf("remote input devices: %d", fd < 0 ? -1 : R.n);
+            for (int k = 0; k < (fd < 0 ? 0 : R.n); k++)
+                printf(" %d", R.ids[k]);
+            printf("\n");
+            fflush(stdout);
+            for (double end = now_ms() + 10000; fd >= 0 && now_ms() < end;) {
+                struct pollfd p = {fd, POLLIN, 0};
+                poll(&p, 1, 200);
+                remote_read();
+            }
+            return fd < 0;
+        }
     }
     if (probe) {  /* shows what FastRevers finds in this session; changes nothing */
         static const char *const names[] = {"none", "KDE", "GNOME", "X11", "Sway", "Hyprland", "manual"};
@@ -1699,7 +1870,7 @@ int main(int argc, char **argv)
     tray_start();
     time_t excTime = mtime_of(g_exc), setTime = mtime_of(g_settings);
     double started = now_ms(), lastTick = 0, lastConnect = -1e9;
-    int asked = 0, warned = 0;
+    int asked = 0, warned = 0, remoteFd = -1;
 
     while (!g_quit) {
         double t = now_ms();
@@ -1709,6 +1880,8 @@ int main(int argc, char **argv)
             if (g_sock >= 0) {
                 layouts_detect();
                 svc_send_exceptions();
+                if (!is_wayland())
+                    remoteFd = remote_open();
             } else if (!warned && t - started > 15000) {
                 warned = 1;
                 notify(T("FastRevers не работает", "FastRevers is not running"),
@@ -1745,14 +1918,18 @@ int main(int argc, char **argv)
             if (g_updOn == 1 && t - started > 120000 && (now - g_updLast >= kUpdateEvery || now < g_updLast))
                 check_update(0);
         }
-        struct pollfd p[2];
-        int np = 0;
+        struct pollfd p[3];
+        int np = 0, sockAt = -1;
         if (g_sock >= 0)
-            p[np++] = (struct pollfd){g_sock, POLLIN, 0};
+            p[sockAt = np++] = (struct pollfd){g_sock, POLLIN, 0};
         if (g_bus)
             p[np++] = (struct pollfd){B.sd_bus_get_fd(g_bus), (short)B.sd_bus_get_events(g_bus), 0};
+        if (remoteFd >= 0)
+            p[np++] = (struct pollfd){remoteFd, POLLIN, 0};
         poll(p, (nfds_t)np, 1000);
-        if (g_sock >= 0 && (p[0].revents & (POLLIN | POLLHUP | POLLERR)))
+        if (remoteFd >= 0)
+            remote_read();  /* before the service's questions: a key passed now is seen before the answer */
+        if (sockAt >= 0 && (p[sockAt].revents & (POLLIN | POLLHUP | POLLERR)))
             svc_read();
         if (g_bus)
             while (B.sd_bus_process(g_bus, NULL) > 0) {}

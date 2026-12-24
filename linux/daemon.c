@@ -42,6 +42,9 @@
 
 enum { MAX_DEV = 48, MAX_KEYS = 100 };
 static const double kTapMaxHold = 400, kDoubleTapGap = 400;  /* ms, as on Windows and macOS */
+/* Keys from a remote desktop come over the network, late and unevenly: double Shift gets more time. */
+static const double kTapMaxHoldRemote = 700, kDoubleTapGapRemote = 900;
+static const double kRemoteRepeat = 400;  /* ms: a remote key held longer may have been repeated by the desktop */
 
 /* ------------------------------------------------------------------ small helpers */
 static int g_verbose;
@@ -347,6 +350,9 @@ static void run_update(void)
     }
 }
 
+static int agent_pick(void);
+static void queue_key(int code, int value, int remote);
+
 /* Lines a helper sends on its own; settings count only from the helper in use. */
 static void agent_line(int i, char *line)
 {
@@ -354,6 +360,13 @@ static void agent_line(int i, char *line)
         long a = active_uid();
         if (a < 0 || a == (long)g_ag[i].uid)
             run_update();
+        return;
+    }
+    if (line[0] == 'K' && line[1] == ' ') {  /* a key typed through a remote desktop program (see agent.c) */
+        int code = -1, value = -1;
+        if (agent_pick() == i && sscanf(line + 2, "%d %d", &code, &value) == 2 && code > 0 && code <= KEY_MAX &&
+            value >= 0 && value <= 2)
+            queue_key(code, value, 1);
         return;
     }
     if (i != g_cur)
@@ -577,15 +590,23 @@ static int is_char_key(int c)
 
 /* Key events read but not handled yet (in the order they came). */
 enum { MAX_QUEUE = 1024 };
-typedef struct { uint16_t code; int32_t value; } QEvent;
+typedef struct { uint16_t code; uint8_t remote; int32_t value; double t; } QEvent;
 static QEvent g_q[MAX_QUEUE];
 static int g_qhead, g_qlen;
 static int typed_meanwhile(void);
+static void release_held(void);
+
+static void queue_key(int code, int value, int remote)
+{
+    if (g_qlen < MAX_QUEUE)
+        g_q[g_qlen++] = (QEvent){(uint16_t)code, (uint8_t)remote, value, now_ms()};
+}
 
 /* Erase erase characters, switch to layout to, type the keys again. Not done (returns 0) when the user already
  * typed on: the Backspaces would erase the new letters. */
 static int retype(int erase, const Key *keys, int n, int to)
 {
+    release_held();
     if (typed_meanwhile())
         return 0;
     for (int i = 0; i < erase; i++)
@@ -704,7 +725,7 @@ static void manual_convert(void)
     g_bufLayout = next;
 }
 
-static void on_key(int code, int value)
+static void on_key(int code, int value, int remote, double t)
 {
     int down = value != 0;
     if (code == KEY_LEFTCTRL || code == KEY_RIGHTCTRL) { g_ctrl += down && value == 1 ? 1 : !down ? -1 : 0; if (g_ctrl < 0) g_ctrl = 0; }
@@ -720,7 +741,6 @@ static void on_key(int code, int value)
     }
     if (code == KEY_LEFTSHIFT || code == KEY_RIGHTSHIFT) {
         int side = code == KEY_RIGHTSHIFT;
-        double t = now_ms();
         if (value == 1) {
             if (!g_shiftDown[side]) {
                 g_shiftDown[side] = 1;
@@ -729,10 +749,10 @@ static void on_key(int code, int value)
             }
         } else if (value == 0) {
             g_shiftDown[side] = 0;
-            int is_tap = g_shiftClean && t - g_shiftDownAt <= kTapMaxHold;
+            int is_tap = g_shiftClean && t - g_shiftDownAt <= (remote ? kTapMaxHoldRemote : kTapMaxHold);
             g_shiftClean = 0;
             if (is_tap && g_optShift) {
-                if (g_lastTap > 0 && t - g_lastTap <= kDoubleTapGap) {
+                if (g_lastTap > 0 && t - g_lastTap <= (remote ? kDoubleTapGapRemote : kDoubleTapGap)) {
                     g_lastTap = 0;
                     manual_convert();
                 } else {
@@ -743,6 +763,13 @@ static void on_key(int code, int value)
             }
         }
         return;
+    }
+    static double remoteDown[256];
+    if (remote && code < 256) {
+        if (value == 1)
+            remoteDown[code] = t;
+        else if (!down && is_char_key(code) && t - remoteDown[code] > kRemoteRepeat)
+            clear_buf();  /* the desktop repeats a held key without telling us: what is on the screen is unknown */
     }
     if (!down)
         return;
@@ -851,7 +878,9 @@ static int dev_open(const char *path)
         return 0;
     if (dev_sysfs_kind(path) == 0)
         return 0;
-    int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    int fd = open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC);  /* written only to let go of a held key: release_held() */
+    if (fd < 0)
+        fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0)
         return 0;
     char name[256] = "";
@@ -907,18 +936,73 @@ static void dev_read(int i)
         }
         int n = (int)(r / sizeof ev[0]);
         for (int j = 0; j < n; j++)
-            if (ev[j].type == EV_KEY && g_qlen < MAX_QUEUE)
-                g_q[g_qlen++] = (QEvent){ev[j].code, ev[j].value};
+            if (ev[j].type == EV_KEY)
+                queue_key(ev[j].code, ev[j].value, 0);
         if (n < 64)
             return;
+    }
+}
+
+/* The fix is typed while the user still holds the key that caused it (Space). The desktop counts a key held on any
+ * keyboard as pressed, so our own press of the same key would be lost: "как дела" came out as "какдела". The held
+ * keys are therefore released first: on a real keyboard through its device, on a remote one by the helper. */
+static uint8_t g_held[256];  /* 1: on a real keyboard, 2: typed remotely */
+
+static void held_track(const QEvent *e)
+{
+    if (e->code < 256 && e->code != KEY_LEFTSHIFT && e->code != KEY_RIGHTSHIFT)
+        g_held[e->code] = !e->value ? 0 : e->remote ? 2 : 1;
+}
+
+static void read_all(void)
+{
+    for (int i = g_ndev - 1; i >= 0; i--)
+        dev_read(i);
+    if (g_cur >= 0 && agent_fill(g_cur))  /* keys passed by the helper (remote desktop) */
+        agent_drain(g_cur);
+}
+
+static int still_held(int code)
+{
+    for (int k = g_qhead; k < g_qlen; k++)
+        if (g_q[k].code == code && !g_q[k].value)
+            return 0;
+    return 1;
+}
+
+static void release_held(void)
+{
+    read_all();
+    for (int c = 1; c < 256; c++) {
+        if (!g_held[c] || !(is_char_key(c) || c == KEY_SPACE || c == KEY_BACKSPACE) || !still_held(c))
+            continue;
+        if (g_held[c] == 2) {
+            char code[8];
+            snprintf(code, sizeof code, "%d", c);
+            agent_send("F %s", code);
+        } else {
+            struct input_event ev[2];
+            memset(ev, 0, sizeof ev);
+            ev[0].type = EV_KEY;
+            ev[0].code = (unsigned short)c;
+            ev[1].type = EV_SYN;
+            for (int i = 0; i < g_ndev; i++) {
+                unsigned long down[KEY_MAX / (8 * sizeof(long)) + 1] = {0};
+                if ((ioctl(g_dev[i].fd, EVIOCGKEY(sizeof down), down) < 0 || bit_set(down, c)) &&
+                    write(g_dev[i].fd, ev, sizeof ev) < 0) { /* the wait below covers it */ }
+            }
+        }
+        for (double until = now_ms() + 250; still_held(c) && now_ms() < until;) {  /* or the user lets it go */
+            sleep_ms(2);
+            read_all();
+        }
     }
 }
 
 /* Reads every device now: called right before typing, to see whether the user typed on meanwhile. */
 static int typed_meanwhile(void)
 {
-    for (int i = g_ndev - 1; i >= 0; i--)
-        dev_read(i);
+    read_all();
     for (int k = g_qhead; k < g_qlen; k++)
         if (g_q[k].value != 0 && g_q[k].code != KEY_LEFTSHIFT && g_q[k].code != KEY_RIGHTSHIFT)
             return 1;
@@ -929,11 +1013,12 @@ static void queue_run(void)
 {
     while (g_qhead < g_qlen) {
         QEvent e = g_q[g_qhead++];
+        held_track(&e);
         if (e.code == BTN_LEFT || e.code == BTN_RIGHT || e.code == BTN_MIDDLE || e.code == BTN_TOUCH) {
             if (e.value == 1)
                 clear_buf();  /* a click moves the caret */
         } else if (e.code < 256) {
-            on_key(e.code, e.value);
+            on_key(e.code, e.value, e.remote, e.t);
         }
     }
     g_qhead = g_qlen = 0;
