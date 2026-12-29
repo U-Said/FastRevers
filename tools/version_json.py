@@ -19,9 +19,9 @@ def main():
         sys.exit(__doc__)
     tag, out = sys.argv[1], sys.argv[2]
     rel = json.loads(subprocess.run(['gh', 'release', 'view', tag, '-R', REPO, '--json', 'tagName,isDraft,assets'],
-                                    capture_output=True, text=True, check=True).stdout)
+                                    capture_output=True, encoding='utf-8', check=True).stdout)
     latest = json.loads(subprocess.run(['gh', 'api', f'repos/{REPO}/releases/latest'],
-                                       capture_output=True, text=True, check=True).stdout)
+                                       capture_output=True, encoding='utf-8', check=True).stdout)
     if rel['isDraft'] or latest['tag_name'] != tag:
         sys.exit(f'{tag} is not the latest published release yet (latest is {latest["tag_name"]})')
     digests = {a['name']: a.get('digest', '') for a in rel['assets']}
