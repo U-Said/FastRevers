@@ -51,9 +51,9 @@ Nothing else to install: no AutoHotkey, no Hammerspoon, no libraries.
 2. The FastRevers icon appears next to the clock. To start it automatically, tick **Start with Windows** in its menu.
 3. Settings (`FastRevers.ini`) and exceptions (`exceptions.txt`) are kept next to `FastRevers.exe`, or in `%APPDATA%\FastRevers` if that folder is read-only. No admin rights needed.
 
-**Usage.** Space fixes a word typed in the wrong layout. `Pause` or a double `Shift` converts the last word (press again to undo). `Shift+Pause`, or a double `Shift` with no fresh word, converts the selected text; the clipboard is restored afterwards. Undoing a wrong auto-fix adds the word to `exceptions.txt`. The tray menu: auto-switching, double Shift, start with Windows, “Settings and hotkeys…”, exceptions, update options, “Privacy…”, “[Support the project…](https://app.lava.top/4179967925)”, exit.
+**Usage.** Space fixes a word typed in the wrong layout. `Pause` or a double `Shift` converts the last word (press again to undo). `Shift+Pause`, or a double `Shift` with no fresh word, converts the selected text; the clipboard is restored afterwards. Undoing a wrong auto-fix adds the word to `exceptions.txt`. The tray menu: auto-switching, double Shift, start with Windows, “Settings…”, exceptions, update options, “Privacy…”, “[Support the project…](https://app.lava.top/4179967925)”, exit.
 
-**Settings and hotkeys.** Your own shortcuts for fixing the last word (`Pause`), the selection (`Shift+Pause`), changing the case of the selection (`Alt+Pause`) and transliterating it; switching the layout with `Caps Lock` (capitals then with `Shift+Caps Lock`) or the right `Ctrl`; `Backspace` right after an auto-fix undoes it; fixing TWo CApitals at the start of a word; a sound on every fix.
+**Settings.** One window for everything: “Settings…” in the tray menu. Your own shortcuts for fixing the last word (`Pause`), the selection (`Shift+Pause`), changing the case of the selection (`Alt+Pause`) and transliterating it; switching the layout with `Caps Lock` (capitals then with `Shift+Caps Lock`) or the right `Ctrl`; `Backspace` right after an auto-fix undoes it; fixing TWo CApitals at the start of a word; a sound on every fix.
 
 **Updates.** With “Check for updates” on, FastRevers tells you about a new version, and “Update” installs it in one click. Tick “Install updates automatically” (off by default) to have it installed by itself after a minute without keyboard or mouse input.
 
@@ -75,7 +75,7 @@ After an update macOS may stop trusting FastRevers: remove it from **Accessibili
 
 **Coming from LiteSwitcher or LS?** Drag FastRevers.app to Applications and open it: it closes the old version and takes over its settings, exceptions and login item if it was on. Then move LiteSwitcher.app (or LS.app) to the Trash, remove it from **Accessibility** with “−” and enable FastRevers there.
 
-**Usage.** Space or Return fixes a word typed in the wrong layout. A double `Shift` converts the last word (press again to undo), or the selected text when there is no fresh word. Undoing a wrong auto-fix adds the word to `~/Library/Application Support/FastRevers/exceptions.txt`. The **Options** submenu: `Delete` right after an auto-fix undoes it, fixing TWo CApitals, a sound on every fix, the right `⌘` switches the layout. The menu also has “Install updates automatically” (off by default).
+**Usage.** Space or Return fixes a word typed in the wrong layout. A double `Shift` converts the last word (press again to undo), or the selected text when there is no fresh word. Undoing a wrong auto-fix adds the word to `~/Library/Application Support/FastRevers/exceptions.txt`. **Settings…** in the menu opens a window with everything: `Delete` right after an auto-fix undoes it, fixing TWo CApitals, a sound on every fix, the right `⌘` switches the layout. The menu also has “Install updates automatically” (off by default).
 
 **Coming from the Hammerspoon version?** Remove `require("LS")` from `~/.hammerspoon/init.lua` and choose **Reload Config**. Learned exceptions are moved over automatically.
 
@@ -237,9 +237,9 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 - **Вручную.** `Pause` или двойной `Shift` исправляет последнее слово; повторное нажатие возвращает обратно.
 - **Выделенный текст.** `Shift+Pause`, либо двойной `Shift`, когда только что набранного слова нет. Буфер обмена потом возвращается как был.
 - **Обучение.** Отмените ошибочную автозамену двойным `Shift` — слово попадёт в `exceptions.txt` и больше не будет исправляться.
-- **Настройки и горячие клавиши.** Свои сочетания для исправления последнего слова (`Pause`), выделенного (`Shift+Pause`), смены регистра выделенного (`Alt+Pause`) и транслитерации; переключение раскладки клавишей `Caps Lock` (заглавные тогда — `Shift+Caps Lock`) или правым `Ctrl`; `Backspace` сразу после автоисправления отменяет его; исправление ДВух ЗАглавных в начале слова; звук при исправлении.
+- **Настройки.** Всё в одном окне: «Настройки…» в меню значка. Свои сочетания для исправления последнего слова (`Pause`), выделенного (`Shift+Pause`), смены регистра выделенного (`Alt+Pause`) и транслитерации; переключение раскладки клавишей `Caps Lock` (заглавные тогда — `Shift+Caps Lock`) или правым `Ctrl`; `Backspace` сразу после автоисправления отменяет его; исправление ДВух ЗАглавных в начале слова; звук при исправлении.
 - **Обновления.** Если включено «Проверять обновления», FastRevers сообщит о новой версии, а «Обновить» поставит её в одно нажатие. Галочка «Устанавливать обновления автоматически» (по умолчанию снята) ставит новую версию сама — после минуты без клавиатуры и мыши.
-- **Меню в трее.** Автопереключение, двойной Shift, автозапуск с Windows, «Настройки и горячие клавиши…», исключения, обновления, «Конфиденциальность…», «[Поддержать проект…](https://app.lava.top/4179967925)», выход.
+- **Меню в трее.** Автопереключение, двойной Shift, автозапуск с Windows, «Настройки…», исключения, обновления, «Конфиденциальность…», «[Поддержать проект…](https://app.lava.top/4179967925)», выход.
 
 ## macOS
 

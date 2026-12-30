@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "ls_core.h"
+#include "fr_ui.h"
 
 static int decide(const char *exc_path)
 {
@@ -54,6 +55,7 @@ int main(int argc, char **argv)
     static char report[16384];
     int fails = ls_selftest(report, (int)sizeof report);
     fputs(report, stdout);
+    fails += fr_ui_selftest();
     printf("%d failed\n", fails);
     return fails;
 }

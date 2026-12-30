@@ -227,10 +227,10 @@ static void settings_save(void)
     rename(tmp, g_settings);
 }
 
-static time_t mtime_of(const char *path)
+static long long mtime_of(const char *path)  /* nanoseconds: two changes in one second are two changes */
 {
     struct stat st;
-    return stat(path, &st) == 0 ? st.st_mtime : 0;
+    return stat(path, &st) == 0 ? (long long)st.st_mtim.tv_sec * 1000000000LL + st.st_mtim.tv_nsec : 0;
 }
 
 static void exceptions_ensure(void)
@@ -1399,7 +1399,7 @@ static int on_action(sd_bus_message *m, void *ud, sd_bus_error *e)
 }
 
 /* ------------------------------------------------------------------ tray icon and menu (StatusNotifierItem) */
-enum { M_ROOT, M_ABOUT, M_SEPV, M_UPDATE, M_SEP0, M_AUTO, M_SHIFT, M_BACKUNDO, M_TWOCAPS, M_EXC, M_EXCRELOAD, M_SEP1, M_UPDON,
+enum { M_ROOT, M_ABOUT, M_SEPV, M_UPDATE, M_SEP0, M_AUTO, M_SHIFT, M_BACKUNDO, M_TWOCAPS, M_SETTINGS, M_EXC, M_EXCRELOAD, M_SEP1, M_UPDON,
        M_UPDAUTO, M_UPDNOW, M_SEP2, M_PRIVACY, M_DONATE, M_QUIT, M_COUNT };  /* M_ABOUT: installed version, always first */
 static uint32_t g_menuRev = 1;
 static int g_quit;
@@ -1413,6 +1413,7 @@ static const char *menu_label(int id, char *buf, size_t cap)
     case M_BACKUNDO: return T("Отменять исправление клавишей Backspace", "Backspace right after a fix undoes it");
     case M_TWOCAPS: return T("Исправлять ДВе ЗАглавные в начале слова", "Fix TWo CApitals at the start of a word");
     case M_UPDAUTO: return T("Устанавливать обновления автоматически", "Install updates automatically");
+    case M_SETTINGS: return T("Настройки…", "Settings…");
     case M_EXC: return T("Исключения…", "Exceptions…");
     case M_EXCRELOAD: return T("Перечитать исключения", "Reload exceptions");
     case M_UPDON: return T("Проверять обновления", "Check for updates");
@@ -1541,9 +1542,28 @@ static void tray_changed(void)
     B.sd_bus_emit_signal(g_bus, "/MenuBar", "com.canonical.dbusmenu", "LayoutUpdated", "ui", g_menuRev, (int32_t)0);
 }
 
+/* The settings window is another process (settings.h); it says with a signal what to do. */
+static pid_t g_settingsPid;
+static volatile sig_atomic_t g_reload, g_checkNow;
+static void on_reload(int s) { (void)s; g_reload = 1; }
+static void on_check_now(int s) { (void)s; g_checkNow = 1; }
+
+static void settings_open(void)
+{
+    if (g_settingsPid > 0) {
+        kill(g_settingsPid, SIGUSR1);  /* it is open: to the front */
+        return;
+    }
+    char pid[16];
+    snprintf(pid, sizeof pid, "%d", (int)getpid());
+    char *argv[] = {"/proc/self/exe", "--settings", pid, g_bk == BK_MANUAL ? "0" : "1", NULL};
+    g_settingsPid = spawn_bg(argv, NULL);
+}
+
 static void menu_click(int id)
 {
     switch (id) {
+    case M_SETTINGS: settings_open(); break;
     case M_UPDATE: install_update(); break;
     case M_AUTO: g_auto = !g_auto; settings_save(); svc_send_options(); break;
     case M_SHIFT: g_shift = !g_shift; settings_save(); svc_send_options(); break;
@@ -1776,6 +1796,9 @@ static void tray_start(void)
     sni_register();
 }
 
+/* ------------------------------------------------------------------ settings window */
+#include "settings.h"
+
 /* ------------------------------------------------------------------ main */
 static int svc_connect(void)
 {
@@ -1850,11 +1873,21 @@ int main(int argc, char **argv)
     if (!lang || !*lang) lang = getenv("LC_MESSAGES");
     if (!lang || !*lang) lang = getenv("LANG");
     g_ru = lang && (!strncmp(lang, "ru", 2) || !strncmp(lang, "uk", 2) || !strncmp(lang, "be", 2) || !strncmp(lang, "kk", 2));
-    int probe = 0;
+    int probe = 0, window = 0, window_auto = 1;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--version")) {
             printf("fastrevers %s\n", LS_VERSION);
             return 0;
+        }
+        if (!strcmp(argv[i], "--render-settings") && i + 1 < argc)
+            return settings_render(argv[i + 1]);
+        if (!strcmp(argv[i], "--settings")) {
+            window = 1;
+            if (i + 1 < argc && atoi(argv[i + 1]) == (int)getppid())
+                g_uiHelper = getppid();
+            if (i + 2 < argc)
+                window_auto = atoi(argv[i + 2]);
+            break;
         }
         if (!strcmp(argv[i], "--probe"))
             probe = 1;
@@ -1891,20 +1924,6 @@ int main(int argc, char **argv)
         printf("D-Bus: %s, service socket: %s\n", g_bus ? "yes" : "no", access(FR_SOCKET, F_OK) == 0 ? "yes" : "no");
         return 0;
     }
-    /* one helper per user: a name in the abstract socket namespace, freed by the system when the helper ends */
-    int lock = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    struct sockaddr_un la;
-    memset(&la, 0, sizeof la);
-    la.sun_family = AF_UNIX;
-    int ln = snprintf(la.sun_path + 1, sizeof la.sun_path - 1, "fastrevers-helper-%u", (unsigned)getuid());
-    for (int tries = 0;; tries++) {
-        if (bind(lock, (struct sockaddr *)&la, (socklen_t)(offsetof(struct sockaddr_un, sun_path) + 1 + ln)) == 0)
-            break;
-        if (tries == 20)
-            return 0;  /* already running */
-        struct timespec t = {0, 100000000L};
-        nanosleep(&t, NULL);  /* the old helper may be just ending (an update, a restart) */
-    }
     const char *xdg = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
     if (xdg && *xdg)
         snprintf(g_dir, sizeof g_dir, "%s/fastrevers", xdg);
@@ -1919,14 +1938,32 @@ int main(int argc, char **argv)
     snprintf(g_exc, sizeof g_exc, "%s/exceptions.txt", g_dir);
     settings_load();
     exceptions_ensure();
+    if (window)
+        return settings_window(window_auto);
+    /* one helper per user: a name in the abstract socket namespace, freed by the system when the helper ends */
+    int lock = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    struct sockaddr_un la;
+    memset(&la, 0, sizeof la);
+    la.sun_family = AF_UNIX;
+    int ln = snprintf(la.sun_path + 1, sizeof la.sun_path - 1, "fastrevers-helper-%u", (unsigned)getuid());
+    for (int tries = 0;; tries++) {
+        if (bind(lock, (struct sockaddr *)&la, (socklen_t)(offsetof(struct sockaddr_un, sun_path) + 1 + ln)) == 0)
+            break;
+        if (tries == 20)
+            return 0;  /* already running */
+        struct timespec t = {0, 100000000L};
+        nanosleep(&t, NULL);  /* the old helper may be just ending (an update, a restart) */
+    }
     signal(SIGTERM, on_signal);
     signal(SIGINT, on_signal);
     signal(SIGPIPE, SIG_IGN);
+    signal(SIGUSR1, on_reload);
+    signal(SIGUSR2, on_check_now);
     signal(SIGCHLD, SIG_DFL);
 
     dbus_load();
     tray_start();
-    time_t excTime = mtime_of(g_exc), setTime = mtime_of(g_settings);
+    long long excTime = mtime_of(g_exc), setTime = mtime_of(g_settings);
     double started = now_ms(), lastTick = 0, lastConnect = -1e9;
     int asked = 0, warned = 0, remoteFd = -1;
 
@@ -1950,14 +1987,19 @@ int main(int argc, char **argv)
                        NULL);
             }
         }
-        if (t - lastTick > 3000) {
+        if (g_checkNow) {
+            g_checkNow = 0;
+            check_update(1);
+        }
+        if (t - lastTick > 3000 || g_reload) {
+            g_reload = 0;
             lastTick = t;
-            time_t et = mtime_of(g_exc), st = mtime_of(g_settings);
+            long long et = mtime_of(g_exc), st = mtime_of(g_settings);
             if (et != excTime) {
                 excTime = et;
                 svc_send_exceptions();
             }
-            if (st != setTime) {  /* changed by hand or by "fastrevers --menu" */
+            if (st != setTime) {  /* changed by hand or in the settings window */
                 setTime = st;
                 settings_load();
                 svc_send_options();
@@ -1968,6 +2010,10 @@ int main(int argc, char **argv)
                 consent_done(code);
             if ((code = child_done(&g_checkPid)) >= 0)
                 check_update_done(code);
+            if ((code = child_done(&g_settingsPid)) == FR_NO_WINDOW) {  /* no libraries for it: the file itself */
+                settings_save();
+                open_url(g_settings);
+            }
             if (!asked && g_updOn < 0 && t - started > 4000) {
                 asked = 1;
                 ask_consent();

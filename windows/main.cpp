@@ -7,6 +7,7 @@
 #include <windows.h>
 #include <appmodel.h>
 #include <commctrl.h>
+#include <dwmapi.h>
 #include <roapi.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -15,11 +16,13 @@
 #include <wrl/wrappers/corewrappers.h>
 
 #include <algorithm>
+#include <cmath>
 #include <ctime>
 #include <deque>
 #include <string>
 #include <vector>
 
+#include "fr_ui.h"
 #include "ls_core.h"
 #include "resource.h"
 #include "update.h"
@@ -107,6 +110,7 @@ WORD g_hk[HK_COUNT];
 enum SwitchKey { SWK_NONE, SWK_CAPS, SWK_RCTRL, SWK_COUNT };
 int g_switchKey = SWK_NONE;
 HWND g_settingsWnd = nullptr;  // while it is in front, the hook leaves all keys alone (hotkeys are being set)
+bool g_settingsPlain = false;  // it is the plain one, with standard controls
 bool g_rctrlDown = false, g_rctrlClean = false;
 DWORD g_rctrlDownAt = 0;
 FILETIME g_excTime{};
@@ -290,6 +294,8 @@ void SaveKeyOptions()
 }
 
 // ------------------------------------------------------------------ exceptions
+void SettingsReload();
+
 void LoadExceptions()
 {
     ls_exc_reset();
@@ -304,6 +310,7 @@ void LoadExceptions()
     if (ReadAll(g_exc, data)) ls_exc_load(data.data(), data.size());
     g_excTime = FileTime(g_exc);
     g_lastFg = nullptr;  // check the active program against the new list
+    SettingsReload();
 }
 
 void EnsureExceptionsFile()
@@ -325,6 +332,7 @@ void AddException(const std::wstring &word)
     if (ReadAll(g_exc, data) && !data.empty() && data.back() != '\n') line = "\r\n" + line;
     Append(g_exc, line);
     g_excTime = FileTime(g_exc);
+    SettingsReload();
 }
 
 // ------------------------------------------------------------------ layouts
@@ -1624,6 +1632,27 @@ std::wstring HotkeyText(WORD hk)
     return s + name;
 }
 
+// The hotkey for a key pressed with the modifiers held now; Backspace alone gives 0 (none). False: not a hotkey.
+bool HotkeyFromKey(WORD vk, WORD *hk)
+{
+    if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU || vk == VK_LWIN || vk == VK_RWIN) return false;
+    BYTE mods = (Held(VK_SHIFT) ? HOTKEYF_SHIFT : 0) | (Held(VK_CONTROL) ? HOTKEYF_CONTROL : 0) |
+                (Held(VK_MENU) ? HOTKEYF_ALT : 0);
+    if ((vk == VK_BACK || vk == VK_DELETE) && !mods) {
+        *hk = 0;
+        return true;
+    }
+    if (vk == VK_CANCEL) vk = VK_PAUSE;  // Ctrl+Pause
+    // a key that types something (a letter, Space, Enter) works only with Ctrl or Alt: otherwise typing breaks
+    bool types = MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) != 0 || vk == VK_SPACE || vk == VK_RETURN;
+    if (types && !(mods & (HOTKEYF_CONTROL | HOTKEYF_ALT))) {
+        MessageBeep(MB_ICONWARNING);
+        return false;
+    }
+    *hk = (WORD)((mods << 8) | vk);
+    return true;
+}
+
 // The field where a hotkey is pressed. Tab, Enter and Esc keep their dialog meaning; Backspace clears it.
 LRESULT CALLBACK HotkeyFieldProc(HWND w, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR)
 {
@@ -1636,22 +1665,8 @@ LRESULT CALLBACK HotkeyFieldProc(HWND w, UINT msg, WPARAM wp, LPARAM lp, UINT_PT
         return DLGC_WANTALLKEYS;
     case WM_KEYDOWN:
     case WM_SYSKEYDOWN: {
-        WORD vk = (WORD)wp, hk;
-        if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU || vk == VK_LWIN || vk == VK_RWIN) return 0;
-        if ((vk == VK_BACK || vk == VK_DELETE) && !Held(VK_SHIFT) && !Held(VK_CONTROL) && !Held(VK_MENU)) {
-            hk = 0;
-        } else {
-            BYTE mods = (Held(VK_SHIFT) ? HOTKEYF_SHIFT : 0) | (Held(VK_CONTROL) ? HOTKEYF_CONTROL : 0) |
-                        (Held(VK_MENU) ? HOTKEYF_ALT : 0);
-            if (vk == VK_CANCEL) vk = VK_PAUSE;  // Ctrl+Pause
-            // a key that types something (a letter, Space, Enter) works only with Ctrl or Alt: otherwise typing breaks
-            bool types = MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) != 0 || vk == VK_SPACE || vk == VK_RETURN;
-            if (types && !(mods & (HOTKEYF_CONTROL | HOTKEYF_ALT))) {
-                MessageBeep(MB_ICONWARNING);
-                return 0;
-            }
-            hk = (WORD)((mods << 8) | vk);
-        }
+        WORD hk;
+        if (!HotkeyFromKey((WORD)wp, &hk)) return 0;
         SetWindowLongPtrW(w, GWLP_USERDATA, hk);
         SetWindowTextW(w, HotkeyText(hk).c_str());
         return 0;
@@ -1727,7 +1742,8 @@ LRESULT CALLBACK SettingsProc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
     return DefWindowProcW(w, msg, wp, lp);
 }
 
-void ShowSettings()
+// The plain window with standard controls: for screen readers and high contrast (see ShowSettings).
+void ShowPlainSettings()
 {
     if (g_settingsWnd) {
         SetForegroundWindow(g_settingsWnd);
@@ -1765,6 +1781,7 @@ void ShowSettings()
                              nullptr, nullptr, g_inst, nullptr);
     if (!w) return;
     g_settingsWnd = w;
+    g_settingsPlain = true;
     auto ctl = [&](const wchar_t *cls, const wchar_t *text, DWORD st, int x, int y, int cx, int cy, int id) {
         HWND c = CreateWindowExW(0, cls, text, WS_CHILD | WS_VISIBLE | st, S(x), S(y), S(cx), S(cy), w,
                                  (HMENU)(INT_PTR)id, g_inst, nullptr);
@@ -1826,6 +1843,536 @@ void ShowSettings()
     ShowWindow(w, SW_SHOW);
     SetForegroundWindow(w);
     SetFocus(GetDlgItem(w, IDC_HK));
+}
+
+// The settings window itself: core/fr_ui.c decides what is shown and what a click does; here are the window,
+// the drawing (rounded rectangles by hand, text by GDI) and the settings.
+const wchar_t kBoardClass[] = L"FR_Board";
+constexpr UINT_PTR kTimerBoard = 1;
+
+FrUi g_ui;
+bool g_uiOpen = false, g_uiTracking = false;
+int g_uiStartup = 0;  // "Start with Windows", read once: asking Windows at every drawing would be slow
+int g_uiWheel = 0;
+
+std::wstring FromUtf8(const char *s, size_t n)
+{
+    int k = n ? MultiByteToWideChar(CP_UTF8, 0, s, (int)n, nullptr, 0) : 0;
+    std::wstring w(k, L'\0');
+    if (k) MultiByteToWideChar(CP_UTF8, 0, s, (int)n, w.data(), k);
+    return w;
+}
+
+// A picture in memory with the drawing functions of fr_ui.
+struct Canvas {
+    HDC dc = nullptr;
+    HBITMAP bmp = nullptr;
+    HGDIOBJ oldBmp = nullptr, oldFont = nullptr;
+    uint32_t *px = nullptr;
+    int w = 0, h = 0;
+    float k = 1;  // real pixels in a logical one
+    RECT clip{};
+    struct Font { int size, bold; HFONT f; int height; };
+    std::vector<Font> fonts;
+
+    bool Size(int nw, int nh, float nk)
+    {
+        if (dc && nw == w && nh == h && nk == k) return true;
+        Free();
+        BITMAPINFO bi{};
+        bi.bmiHeader = {sizeof(BITMAPINFOHEADER), nw, -nh, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
+        dc = CreateCompatibleDC(nullptr);
+        bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void **)&px, nullptr, 0);
+        if (!dc || !bmp) {
+            Free();
+            return false;
+        }
+        oldBmp = SelectObject(dc, bmp);
+        oldFont = GetCurrentObject(dc, OBJ_FONT);
+        SetBkMode(dc, TRANSPARENT);
+        w = nw;
+        h = nh;
+        k = nk;
+        clip = {0, 0, w, h};
+        return true;
+    }
+    void Free()
+    {
+        if (dc && oldFont) SelectObject(dc, oldFont);
+        if (dc && oldBmp) SelectObject(dc, oldBmp);
+        for (auto &f : fonts) DeleteObject(f.f);
+        fonts.clear();
+        if (bmp) DeleteObject(bmp);
+        if (dc) DeleteDC(dc);
+        dc = nullptr;
+        bmp = nullptr;
+        oldBmp = oldFont = nullptr;
+        px = nullptr;
+        w = h = 0;
+    }
+    const Font &Use(float size, int bold)
+    {
+        int s = (int)(size * k + 0.5f);
+        for (auto &f : fonts)
+            if (f.size == s && f.bold == bold) {
+                SelectObject(dc, f.f);
+                return f;
+            }
+        HFONT f = CreateFontW(-s, 0, 0, 0, bold ? (size > 30 ? FW_BOLD : FW_SEMIBOLD) : FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
+                              OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+        SelectObject(dc, f);
+        TEXTMETRICW tm{};
+        GetTextMetricsW(dc, &tm);
+        fonts.push_back({s, bold, f, tm.tmHeight});
+        return fonts.back();
+    }
+};
+
+int Px(float v, float k) { return (int)floorf(v * k + 0.5f); }
+
+void CanvasRect(void *ctx, float fx, float fy, float fw, float fh, float fr, int corners, uint32_t rgb)
+{
+    Canvas &c = *(Canvas *)ctx;
+    int x0 = Px(fx, c.k), y0 = Px(fy, c.k), x1 = Px(fx + fw, c.k), y1 = Px(fy + fh, c.k);
+    if (x1 == x0 && fw > 0) x1++;
+    if (y1 == y0 && fh > 0) y1++;
+    float r = std::min({fr * c.k, (x1 - x0) / 2.f, corners == FR_ROUND_ALL ? (y1 - y0) / 2.f : (float)(y1 - y0)});
+    int ax = std::max(x0, (int)c.clip.left), bx = std::min(x1, (int)c.clip.right);
+    int ay = std::max(y0, (int)c.clip.top), by = std::min(y1, (int)c.clip.bottom);
+    GdiFlush();
+    for (int y = ay; y < by; y++) {
+        uint32_t *row = c.px + (size_t)y * c.w;
+        float cy = y + 0.5f, dy = 0;
+        if ((corners & FR_ROUND_TOP) && cy < y0 + r) dy = y0 + r - cy;
+        if ((corners & FR_ROUND_BOTTOM) && cy > y1 - r) dy = cy - (y1 - r);
+        for (int x = ax; x < bx; x++) {
+            float cx = x + 0.5f, dx = cx < x0 + r ? x0 + r - cx : cx > x1 - r ? cx - (x1 - r) : 0;
+            if (dy <= 0 || dx <= 0) {
+                row[x] = rgb;
+                continue;
+            }
+            float a = r + 0.5f - sqrtf(dx * dx + dy * dy);  // how much of the pixel is inside the corner
+            if (a <= 0) continue;
+            if (a >= 1) {
+                row[x] = rgb;
+                continue;
+            }
+            uint32_t o = row[x], n = 0;
+            for (int s = 0; s < 24; s += 8) {
+                float p = (float)((o >> s) & 255), q = (float)((rgb >> s) & 255);
+                n |= (uint32_t)(p + (q - p) * a + 0.5f) << s;
+            }
+            row[x] = n;
+        }
+    }
+}
+
+float CanvasWidth(void *ctx, const char *s, float size, int bold)
+{
+    Canvas &c = *(Canvas *)ctx;
+    c.Use(size, bold);
+    std::wstring w = FromUtf8(s, strlen(s));
+    SIZE z{};
+    GetTextExtentPoint32W(c.dc, w.c_str(), (int)w.size(), &z);
+    return z.cx / c.k;
+}
+
+void CanvasText(void *ctx, float x, float y, const char *s, float size, int bold, uint32_t rgb, int align)
+{
+    Canvas &c = *(Canvas *)ctx;
+    int height = c.Use(size, bold).height;
+    std::wstring w = FromUtf8(s, strlen(s));
+    SetTextColor(c.dc, RGB(rgb >> 16, (rgb >> 8) & 255, rgb & 255));
+    SetTextAlign(c.dc, TA_TOP | (align == FR_ALIGN_CENTER ? TA_CENTER : align == FR_ALIGN_RIGHT ? TA_RIGHT : TA_LEFT));
+    TextOutW(c.dc, Px(x, c.k), Px(y, c.k) - height / 2, w.c_str(), (int)w.size());
+}
+
+void CanvasClip(void *ctx, float x, float y, float w, float h)
+{
+    Canvas &c = *(Canvas *)ctx;
+    c.clip = {0, 0, c.w, c.h};
+    if (w >= 0) {
+        RECT r{Px(x, c.k), Px(y, c.k), Px(x + w, c.k), Px(y + h, c.k)};
+        if (!IntersectRect(&c.clip, &c.clip, &r)) c.clip = {0, 0, 0, 0};
+    }
+    HRGN rgn = CreateRectRgnIndirect(&c.clip);
+    SelectClipRgn(c.dc, rgn);
+    DeleteObject(rgn);
+}
+
+Canvas g_canvas;
+
+int UiGet(int o)
+{
+    switch (o) {
+    case FR_AUTO: return g_optAuto;
+    case FR_SHIFT: return g_optShift;
+    case FR_BACKUNDO: return g_optBackUndo;
+    case FR_TWOCAPS: return g_optTwoCaps;
+    case FR_SOUND: return g_optSound;
+    case FR_START: return g_uiStartup;
+    case FR_UPD: return g_updOn == 1;
+    case FR_UPDAUTO: return g_updAuto;
+    }
+    return 0;
+}
+
+void UiSet(int o, int on)
+{
+    switch (o) {
+    case FR_AUTO: g_optAuto = on != 0; break;
+    case FR_SHIFT: g_optShift = on != 0; break;
+    case FR_BACKUNDO: g_optBackUndo = on != 0; break;
+    case FR_TWOCAPS: g_optTwoCaps = on != 0; break;
+    case FR_SOUND: g_optSound = on != 0; break;
+    case FR_START:
+        SetStartup(on != 0);
+        g_uiStartup = StartupEnabled();
+        return;
+    case FR_UPD:
+        g_updOn = on ? 1 : 0;
+        SaveUpdateOptions();
+        return;
+    case FR_UPDAUTO:
+        g_updAuto = on ? 1 : 0;
+        SaveUpdateOptions();
+        return;
+    }
+    SaveKeyOptions();
+    ClearBuf();
+}
+
+void OnCommand(UINT id);
+
+void UiAct(int what)
+{
+    switch (what) {
+    case FR_DO_CHECKNOW: OnCommand(IDM_UPD_NOW); break;
+    case FR_DO_OPENEXC: OnCommand(IDM_EXCEPTIONS); break;
+    case FR_DO_DONATE: OnCommand(IDM_DONATE); break;
+    case FR_DO_PRIVACY: OnCommand(IDM_PRIVACY); break;
+    case FR_DO_SITE:
+        ShellExecuteW(nullptr, L"open", L"https://fastrevers.com", nullptr, nullptr, SW_SHOWNORMAL);
+        break;
+    }
+}
+
+char *UiExcRead(size_t *len)
+{
+    std::string data;
+    if (!ReadAll(g_exc, data)) return nullptr;
+    char *p = (char *)malloc(data.size() + 1);
+    if (p) memcpy(p, data.data(), data.size());
+    *len = data.size();
+    return p;
+}
+
+void UiExcWrite(const char *data, size_t len)
+{
+    std::wstring tmp = g_exc + L".tmp";
+    DeleteFileW(tmp.c_str());
+    if (Append(tmp, std::string(data, len))) MoveFileExW(tmp.c_str(), g_exc.c_str(), MOVEFILE_REPLACE_EXISTING);
+    LoadExceptions();
+}
+
+void UiHkName(int i, char *buf, size_t cap)
+{
+    std::string s = g_hk[i] ? Utf8(HotkeyText(g_hk[i])) : std::string();
+    snprintf(buf, cap, "%s", s.c_str());
+}
+
+void UiHkClear(int i)
+{
+    g_hk[i] = 0;
+    SaveKeyOptions();
+}
+
+int UiSwkGet() { return g_switchKey; }
+
+void UiSwkSet(int v)
+{
+    g_switchKey = v;
+    SaveKeyOptions();
+}
+
+void UiDefaults(int)
+{
+    for (int i = 0; i < HK_COUNT; i++) g_hk[i] = kHkDefaults[i];
+    g_switchKey = SWK_NONE;
+    SaveKeyOptions();
+}
+
+FrHost g_uiHost = {0, 0, 0, LS_VERSION, UiGet, UiSet, UiAct, UiExcRead, UiExcWrite, UiHkName, UiHkClear, UiSwkGet,
+                   UiSwkSet, UiDefaults};
+
+void UiPrepare()
+{
+    unsigned has = FR_HAS_HOTKEYS | 1 << FR_AUTO | 1 << FR_SHIFT | 1 << FR_BACKUNDO | 1 << FR_TWOCAPS | 1 << FR_SOUND |
+                   1 << FR_START;
+    if (GetChannel() != Channel::Store) has |= FR_HAS_CHECKNOW | 1 << FR_UPD | (SelfUpdating() ? 1 << FR_UPDAUTO : 0);
+    BOOL anim = TRUE;
+    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &anim, 0);
+    g_uiHost.has = has;
+    g_uiHost.ru = g_ru;
+    g_uiHost.calm = !anim;
+}
+
+bool UiPaint(HWND w, HDC to)
+{
+    RECT r;
+    GetClientRect(w, &r);
+    float k = GetDpiForWindow(w) / 96.f;
+    if (r.right <= 0 || r.bottom <= 0 || !g_canvas.Size(r.right, r.bottom, k)) return false;
+    FrDraw d = {&g_canvas, CanvasRect, CanvasText, CanvasWidth, CanvasClip};
+    bool moving = fr_ui_draw(&g_ui, &d, r.right / k, r.bottom / k, (double)GetTickCount64()) != 0;
+    GdiFlush();
+    BitBlt(to, 0, 0, r.right, r.bottom, g_canvas.dc, 0, 0, SRCCOPY);
+    return moving;
+}
+
+LRESULT CALLBACK BoardProc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
+{
+    auto redraw = [w] { InvalidateRect(w, nullptr, FALSE); };
+    auto pos = [w](LPARAM l) {
+        float k = GetDpiForWindow(w) / 96.f;
+        return std::pair<float, float>((short)LOWORD(l) / k, (short)HIWORD(l) / k);
+    };
+    switch (msg) {
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        HDC dc = BeginPaint(w, &ps);
+        bool moving = UiPaint(w, dc);
+        EndPaint(w, &ps);
+        if (moving) SetTimer(w, kTimerBoard, 15, nullptr);
+        else KillTimer(w, kTimerBoard);
+        return 0;
+    }
+    case WM_TIMER:
+        redraw();
+        return 0;
+    case WM_SIZE:
+        redraw();
+        return 0;
+    case WM_DPICHANGED: {
+        const RECT *r = (const RECT *)lp;
+        SetWindowPos(w, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        redraw();
+        return 0;
+    }
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONDBLCLK: {
+        auto p = pos(lp);
+        SetFocus(w);
+        fr_ui_click(&g_ui, p.first, p.second);
+        redraw();
+        return 0;
+    }
+    case WM_MOUSEMOVE: {
+        auto p = pos(lp);
+        if (!g_uiTracking) {
+            TRACKMOUSEEVENT t{sizeof(t), TME_LEAVE, w, 0};
+            g_uiTracking = TrackMouseEvent(&t) != 0;
+        }
+        if (fr_ui_hover(&g_ui, p.first, p.second)) redraw();
+        return 0;
+    }
+    case WM_MOUSELEAVE:
+        g_uiTracking = false;
+        if (fr_ui_hover(&g_ui, -1, -1)) redraw();
+        return 0;
+    case WM_MOUSEWHEEL:
+        fr_ui_wheel(&g_ui, -GET_WHEEL_DELTA_WPARAM(wp) * 56.f / WHEEL_DELTA);
+        redraw();
+        return 0;
+    case WM_SYSKEYDOWN:
+        if (g_ui.recording < 0) break;  // Alt+F4 and the like
+        [[fallthrough]];
+    case WM_KEYDOWN: {
+        bool ctrl = Held(VK_CONTROL), shift = Held(VK_SHIFT);
+        int key = -1;
+        if (g_ui.recording >= 0 && wp != VK_ESCAPE && !(wp == VK_TAB && !ctrl && !Held(VK_MENU))) {
+            WORD hk;
+            if (HotkeyFromKey((WORD)wp, &hk)) {
+                g_hk[g_ui.recording] = hk;
+                SaveKeyOptions();
+                fr_ui_recorded(&g_ui);
+                redraw();
+            }
+            return 0;
+        }
+        switch (wp) {
+        case VK_TAB: key = shift ? FR_KEY_BACKTAB : FR_KEY_TAB; break;
+        case VK_RETURN: key = FR_KEY_ENTER; break;
+        case VK_SPACE: key = FR_KEY_SPACE; break;
+        case VK_ESCAPE: key = FR_KEY_ESC; break;
+        case VK_UP: key = FR_KEY_UP; break;
+        case VK_DOWN: key = FR_KEY_DOWN; break;
+        case VK_LEFT: key = FR_KEY_LEFT; break;
+        case VK_RIGHT: key = FR_KEY_RIGHT; break;
+        case VK_BACK: key = FR_KEY_BACKSPACE; break;
+        case 'V':
+        case VK_INSERT:
+            if ((wp == 'V' ? ctrl : shift) && OpenClipboard(w)) {
+                if (HANDLE h = GetClipboardData(CF_UNICODETEXT))
+                    if (auto *t = (const wchar_t *)GlobalLock(h)) {
+                        std::wstring s(t, wcsnlen(t, 200));
+                        std::replace_if(s.begin(), s.end(), [](wchar_t c) { return c < L' '; }, L' ');
+                        fr_ui_text(&g_ui, Utf8(s).c_str());
+                        GlobalUnlock(h);
+                    }
+                CloseClipboard();
+                redraw();
+            }
+            break;
+        }
+        if (key < 0) break;
+        if (fr_ui_key(&g_ui, key)) DestroyWindow(w);
+        else redraw();
+        return 0;
+    }
+    case WM_CHAR:
+        if (wp > L' ') {  // Space, Enter and Backspace came as keys
+            static wchar_t high;
+            std::wstring s;
+            if (IS_HIGH_SURROGATE(wp)) {
+                high = (wchar_t)wp;
+                return 0;
+            }
+            if (IS_LOW_SURROGATE(wp)) s += high;
+            s += (wchar_t)wp;
+            fr_ui_text(&g_ui, Utf8(s).c_str());
+            redraw();
+        }
+        return 0;
+    case WM_KILLFOCUS:
+        g_ui.recording = -1;
+        redraw();
+        return 0;
+    case WM_CLOSE:
+        DestroyWindow(w);
+        return 0;
+    case WM_DESTROY:
+        g_settingsWnd = nullptr;
+        g_uiOpen = g_uiTracking = false;
+        fr_ui_close(&g_ui);
+        g_canvas.Free();
+        return 0;
+    }
+    return DefWindowProcW(w, msg, wp, lp);
+}
+
+// exceptions.txt was changed (by Notepad or by learning): the open window shows it.
+void SettingsReload()
+{
+    if (!g_uiOpen) return;
+    fr_ui_reload(&g_ui);
+    InvalidateRect(g_settingsWnd, nullptr, FALSE);
+}
+
+void ShowSettings()
+{
+    if (g_settingsWnd) {
+        if (IsIconic(g_settingsWnd)) ShowWindow(g_settingsWnd, SW_RESTORE);
+        SetForegroundWindow(g_settingsWnd);
+        return;
+    }
+    g_settingsPlain = false;
+    BOOL reader = FALSE;
+    HIGHCONTRASTW hc{sizeof(hc)};
+    SystemParametersInfoW(SPI_GETSCREENREADER, 0, &reader, 0);
+    SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(hc), &hc, 0);
+    if (reader || (hc.dwFlags & HCF_HIGHCONTRASTON)) {  // a drawn window says nothing to a screen reader
+        ShowPlainSettings();
+        return;
+    }
+    static bool registered;
+    if (!registered) {
+        WNDCLASSEXW wc{sizeof(wc)};
+        wc.style = CS_DBLCLKS;
+        wc.lpfnWndProc = BoardProc;
+        wc.hInstance = g_inst;
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.lpszClassName = kBoardClass;
+        LoadIconMetric(g_inst, MAKEINTRESOURCEW(IDI_LS), LIM_SMALL, &wc.hIconSm);
+        LoadIconMetric(g_inst, MAKEINTRESOURCEW(IDI_LS), LIM_LARGE, &wc.hIcon);
+        RegisterClassExW(&wc);
+        registered = true;
+    }
+    UiPrepare();
+    g_uiStartup = StartupEnabled();
+    fr_ui_open(&g_ui, &g_uiHost, FR_TAB_FIX, (double)GetTickCount64());
+    const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    POINT pt;
+    GetCursorPos(&pt);  // on the screen where the menu was opened
+    HMONITOR mon = MonitorFromPoint(pt, MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(mon, &mi);
+    HWND w = CreateWindowExW(0, kBoardClass, T(L"FastRevers — настройки", L"FastRevers settings"), style, mi.rcWork.left,
+                             mi.rcWork.top, 100, 100, nullptr, nullptr, g_inst, nullptr);
+    if (!w) {
+        fr_ui_close(&g_ui);
+        return;
+    }
+    g_settingsWnd = w;
+    g_uiOpen = true;
+    BOOL dark = TRUE;
+    DwmSetWindowAttribute(w, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
+    COLORREF bar = RGB(0x18, 0x18, 0x1a);
+    DwmSetWindowAttribute(w, 35 /* DWMWA_CAPTION_COLOR, Windows 11 */, &bar, sizeof(bar));
+    UINT dpi = GetDpiForWindow(w);
+    RECT rc{0, 0, MulDiv(FR_UI_W, dpi, 96), MulDiv(FR_UI_H, dpi, 96)};
+    AdjustWindowRectExForDpi(&rc, style, FALSE, 0, dpi);
+    int ww = std::min(rc.right - rc.left, mi.rcWork.right - mi.rcWork.left);
+    int wh = std::min(rc.bottom - rc.top, mi.rcWork.bottom - mi.rcWork.top);  // a low screen: the page scrolls
+    SetWindowPos(w, nullptr, mi.rcWork.left + (mi.rcWork.right - mi.rcWork.left - ww) / 2,
+                 mi.rcWork.top + (mi.rcWork.bottom - mi.rcWork.top - wh) / 2, ww, wh, SWP_NOZORDER);
+    ShowWindow(w, SW_SHOW);
+    SetForegroundWindow(w);
+    SetFocus(w);
+}
+
+// FastRevers.exe --render-settings <folder> [scale]: pictures of every page, for checks (nothing is read or saved).
+int RenderSettings(const std::wstring &dir, float k)
+{
+    int bad = 0;
+    for (int i = 0; i < HK_COUNT; i++) g_hk[i] = kHkDefaults[i];
+    g_updOn = 1;
+    g_uiStartup = 1;
+    UiPrepare();
+    g_uiHost.has |= FR_HAS_CHECKNOW | 1 << FR_UPD | 1 << FR_UPDAUTO;
+    g_uiHost.calm = 0;
+    g_uiHost.exc_read = [](size_t *n) -> char * {
+        static const char text[] = "nginx\nвпн\nkubectl\nгуглдок\n@code\n";
+        char *p = (char *)malloc(sizeof(text));
+        if (p) memcpy(p, text, sizeof(text));
+        *n = sizeof(text) - 1;
+        return p;
+    };
+    for (int lang = 0; lang < 2; lang++)
+        for (int tab = 0; tab <= FR_TAB_COUNT; tab++) {  // the last picture: the board in motion
+            g_ru = lang == 0;
+            g_uiHost.ru = g_ru;
+            Canvas c;
+            if (!c.Size((int)(FR_UI_W * k), (int)(FR_UI_H * k), k)) return 1;
+            FrDraw d = {&c, CanvasRect, CanvasText, CanvasWidth, CanvasClip};
+            fr_ui_open(&g_ui, &g_uiHost, tab % FR_TAB_COUNT, 0);
+            for (double t : {0.0, 700.0, 910.0, tab == FR_TAB_COUNT ? 1100.0 : 3000.0})
+                fr_ui_draw(&g_ui, &d, c.w / k, c.h / k, t);
+            fr_ui_close(&g_ui);
+            GdiFlush();
+            BITMAPFILEHEADER fh{0x4D42, (DWORD)(54 + c.w * c.h * 4), 0, 0, 54};
+            BITMAPINFOHEADER bh{sizeof(BITMAPINFOHEADER), c.w, -c.h, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
+            std::string out((const char *)&fh, sizeof(fh));
+            out.append((const char *)&bh, sizeof(bh));
+            out.append((const char *)c.px, (size_t)c.w * c.h * 4);
+            std::wstring path = dir + (lang ? L"\\settings-en-" : L"\\settings-ru-") + std::to_wstring(tab) + L".bmp";
+            DeleteFileW(path.c_str());
+            if (!Append(path, out)) bad++;
+            c.Free();
+        }
+    return bad;
 }
 
 // ------------------------------------------------------------------ tray
@@ -1922,7 +2469,11 @@ void OnCommand(UINT id)
         break;
     case IDM_EXIT:
         DestroyWindow(g_wnd);
-        break;
+        return;
+    }
+    if (g_uiOpen) {  // the open window shows what was changed in the menu
+        g_uiStartup = StartupEnabled();
+        InvalidateRect(g_settingsWnd, nullptr, FALSE);
     }
 }
 
@@ -1944,7 +2495,7 @@ void ShowMenu()
     add(IDM_AUTO, T(L"Автопереключение", L"Auto-switching"), g_optAuto);
     add(IDM_SHIFT, T(L"Двойной Shift — исправить", L"Double Shift to fix"), g_optShift);
     add(IDM_STARTUP, T(L"Запускать вместе с Windows", L"Start with Windows"), StartupEnabled());
-    add(IDM_SETTINGS, T(L"Настройки и горячие клавиши…", L"Settings and hotkeys…"), false);
+    add(IDM_SETTINGS, T(L"Настройки…", L"Settings…"), false);
     add(IDM_EXCEPTIONS, T(L"Исключения…", L"Exceptions…"), false);
     add(IDM_RELOAD, T(L"Перечитать исключения", L"Reload exceptions"), false);
     if (updates) {
@@ -2416,6 +2967,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int)
     int argc = 0;
     LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (argv && argc >= 3 && wcscmp(argv[1], L"--selftest") == 0) return SelfTest(argv[2]);
+    if (argv && argc >= 3 && wcscmp(argv[1], L"--render-settings") == 0)
+        return RenderSettings(argv[2], argc >= 4 ? (float)_wtof(argv[3]) : 1.f);
     const bool quiet = HasArg(argc, argv, L"--quiet") || HasArg(argc, argv, L"/S");
     if (HasArg(argc, argv, L"--uninstall")) return RunUninstall(quiet);
     if (HasArg(argc, argv, L"--install") || IsSetupName()) return RunSetup(quiet);
@@ -2523,7 +3076,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int)
 
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) {
-        if (g_settingsWnd && IsDialogMessageW(g_settingsWnd, &m)) continue;  // Tab, Enter and Esc in the settings
+        if (g_settingsWnd && g_settingsPlain && IsDialogMessageW(g_settingsWnd, &m)) continue;  // Tab, Enter and Esc in the settings
         TranslateMessage(&m);
         DispatchMessageW(&m);
     }

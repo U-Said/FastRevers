@@ -7,6 +7,7 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <CommonCrypto/CommonDigest.h>
 
+#include "fr_ui.h"
 #include "ls_core.h"
 
 static const int64_t kMagic = 0x4C53;          // marks our own events so the tap skips them
@@ -242,6 +243,8 @@ static void EnsureExceptionsFile(void)
     [head writeToFile:g_excPath atomically:YES encoding:NSUTF8StringEncoding error:nil];
 }
 
+static void SettingsReload(void);
+
 static void LoadExceptions(void)
 {
     ls_exc_reset();
@@ -250,6 +253,7 @@ static void LoadExceptions(void)
     if (d) ls_exc_load(d.bytes, d.length);
     g_excDate = ModDate(g_excPath);
     UpdateFrontApp();
+    SettingsReload();
 }
 
 static void AddException(NSString *word)
@@ -265,6 +269,7 @@ static void AddException(NSString *word)
         [data appendData:[[word stringByAppendingString:@"\n"] dataUsingEncoding:NSUTF8StringEncoding]];
         [data writeToFile:g_excPath atomically:YES];
         g_excDate = ModDate(g_excPath);
+        SettingsReload();
     });
 }
 
@@ -951,6 +956,385 @@ static void AskUpdateConsent(void)
     [NSUserDefaults.standardUserDefaults setBool:[a runModal] == NSAlertFirstButtonReturn forKey:@"updateCheck"];
 }
 
+// ------------------------------------------------------------------ settings window
+// core/fr_ui.c decides what is shown and what a click does; here are the window, the drawing and the settings.
+static FrUi g_ui;
+static BOOL g_uiOpen;
+static int g_uiLogin;  // "Open at login", read once: not at every drawing
+static NSWindow *g_uiWindow;
+
+static NSColor *Rgb(uint32_t c)
+{
+    return [NSColor colorWithSRGBRed:((c >> 16) & 255) / 255.0 green:((c >> 8) & 255) / 255.0 blue:(c & 255) / 255.0 alpha:1];
+}
+
+static void UiRect(void *ctx, float x, float y, float w, float h, float r, int corners, uint32_t rgb)
+{
+    (void)ctx;
+    if (w <= 0 || h <= 0) return;
+    [Rgb(rgb) setFill];
+    if (r <= 0) {
+        NSRectFill(NSMakeRect(x, y, w, h));
+        return;
+    }
+    if (corners == FR_ROUND_ALL) {
+        r = MIN(r, MIN(w, h) / 2);
+        [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(x, y, w, h) xRadius:r yRadius:r] fill];
+        return;
+    }
+    r = MIN(r, MIN(w / 2, h));  // two round corners: a taller shape, cut
+    [NSGraphicsContext saveGraphicsState];
+    NSRectClip(NSMakeRect(x, y, w, h));
+    NSRect full = corners == FR_ROUND_TOP ? NSMakeRect(x, y, w, h + 2 * r) : NSMakeRect(x, y - 2 * r, w, h + 2 * r);
+    [[NSBezierPath bezierPathWithRoundedRect:full xRadius:r yRadius:r] fill];
+    [NSGraphicsContext restoreGraphicsState];
+}
+
+static NSDictionary *UiFont(float size, int bold, uint32_t rgb)
+{
+    return @{NSFontAttributeName : [NSFont systemFontOfSize:size weight:bold ? (size > 30 ? NSFontWeightBold : NSFontWeightSemibold)
+                                                                          : NSFontWeightRegular],
+             NSForegroundColorAttributeName : Rgb(rgb)};
+}
+
+static float UiWidth(void *ctx, const char *s, float size, int bold)
+{
+    (void)ctx;
+    return (float)[@(s) sizeWithAttributes:UiFont(size, bold, 0)].width;
+}
+
+static void UiText(void *ctx, float x, float y, const char *s, float size, int bold, uint32_t rgb, int align)
+{
+    (void)ctx;
+    NSString *t = @(s);
+    if (!t.length) return;
+    NSDictionary *a = UiFont(size, bold, rgb);
+    NSSize z = [t sizeWithAttributes:a];
+    double left = align == FR_ALIGN_CENTER ? x - z.width / 2 : align == FR_ALIGN_RIGHT ? x - z.width : x;
+    [t drawAtPoint:NSMakePoint(left, y - z.height / 2) withAttributes:a];
+}
+
+static BOOL g_uiClipped;
+static void UiClip(void *ctx, float x, float y, float w, float h)
+{
+    (void)ctx;
+    if (g_uiClipped) [NSGraphicsContext restoreGraphicsState];
+    g_uiClipped = w >= 0;
+    if (!g_uiClipped) return;
+    [NSGraphicsContext saveGraphicsState];
+    NSRectClip(NSMakeRect(x, y, w, h));
+}
+
+static const FrDraw kUiDraw = {NULL, UiRect, UiText, UiWidth, UiClip};
+
+static int UiGet(int o)
+{
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    switch (o) {
+    case FR_AUTO: return g_optAuto;
+    case FR_SHIFT: return g_optShift;
+    case FR_BACKUNDO: return g_optBackUndo;
+    case FR_TWOCAPS: return g_optTwoCaps;
+    case FR_SOUND: return g_optSound;
+    case FR_RCMD: return g_optRightCmd;
+    case FR_START: return g_uiLogin;
+    case FR_UPD: return [ud boolForKey:@"updateCheck"];
+    case FR_UPDAUTO: return [ud boolForKey:@"updateAuto"];
+    }
+    return 0;
+}
+
+static void UiSet(int o, int on)
+{
+    NSString *key = nil;
+    switch (o) {
+    case FR_AUTO: g_optAuto = on; key = @"auto"; break;
+    case FR_SHIFT: g_optShift = on; key = @"doubleShift"; break;
+    case FR_BACKUNDO: g_optBackUndo = on; key = @"backspaceUndo"; break;
+    case FR_TWOCAPS: g_optTwoCaps = on; key = @"twoCapitals"; break;
+    case FR_SOUND: g_optSound = on; key = @"sound"; break;
+    case FR_RCMD: g_optRightCmd = on; key = @"rightCommandSwitch"; break;
+    case FR_UPD: key = @"updateCheck"; break;
+    case FR_UPDAUTO: key = @"updateAuto"; break;
+    case FR_START:
+        SetLogin(on);
+        g_uiLogin = LoginEnabled();
+        return;
+    }
+    if (key) [NSUserDefaults.standardUserDefaults setBool:on forKey:key];
+}
+
+static void UiAct(int what)
+{
+    NSURL *url = nil;
+    switch (what) {
+    case FR_DO_CHECKNOW: CheckForUpdate(YES); return;
+    case FR_DO_OPENEXC:
+        EnsureExceptionsFile();
+        url = [NSURL fileURLWithPath:g_excPath];
+        break;
+    case FR_DO_DONATE: url = [NSURL URLWithString:@LS_DONATE_URL]; break;
+    case FR_DO_PRIVACY: url = [NSURL URLWithString:@LS_PRIVACY_URL]; break;
+    case FR_DO_SITE: url = [NSURL URLWithString:@"https://fastrevers.com"]; break;
+    }
+    if (url) [NSWorkspace.sharedWorkspace openURL:url];
+}
+
+static char *UiExcRead(size_t *len)
+{
+    NSData *d = [NSData dataWithContentsOfFile:g_excPath];
+    char *p = d ? malloc(d.length + 1) : NULL;
+    if (!p) return NULL;
+    memcpy(p, d.bytes, d.length);
+    *len = d.length;
+    return p;
+}
+
+static void UiExcWrite(const char *data, size_t len)
+{
+    EnsureExceptionsFile();  // also makes the folder
+    [[NSData dataWithBytes:data length:len] writeToFile:g_excPath atomically:YES];
+    LoadExceptions();
+}
+
+static FrHost g_uiHost = {.version = LS_VERSION, .get = UiGet, .set = UiSet, .act = UiAct, .exc_read = UiExcRead,
+                          .exc_write = UiExcWrite};
+
+static void UiPrepare(void)
+{
+    g_uiHost.has = 1 << FR_AUTO | 1 << FR_SHIFT | 1 << FR_BACKUNDO | 1 << FR_TWOCAPS | 1 << FR_SOUND | 1 << FR_RCMD |
+                   1 << FR_START | 1 << FR_UPD | FR_HAS_CHECKNOW | FR_ON_MAC;
+    if (!FromHomebrew()) g_uiHost.has |= 1 << FR_UPDAUTO;  // Homebrew updates FastRevers itself
+    g_uiHost.ru = g_ruUI;
+    g_uiHost.calm = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+}
+
+static double UiNow(void) { return NSProcessInfo.processInfo.systemUptime * 1000; }
+
+@interface FRBoardView : NSView
+@end
+
+@implementation FRBoardView {
+    NSTimer *_timer;
+    NSTrackingArea *_area;
+}
+
+- (BOOL)isFlipped { return YES; }
+- (BOOL)isOpaque { return YES; }
+- (BOOL)acceptsFirstResponder { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)e { (void)e; return YES; }
+
+- (void)drawRect:(NSRect)r
+{
+    (void)r;
+    if (!g_uiOpen) return;
+    BOOL moving = fr_ui_draw(&g_ui, &kUiDraw, (float)self.bounds.size.width, (float)self.bounds.size.height, UiNow()) != 0;
+    if (moving && !_timer) {
+        __weak FRBoardView *me = self;
+        _timer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 repeats:YES block:^(NSTimer *t) {
+            if (me) me.needsDisplay = YES;
+            else [t invalidate];
+        }];
+    } else if (!moving) {
+        [_timer invalidate];
+        _timer = nil;
+    }
+}
+
+- (void)updateTrackingAreas
+{
+    [super updateTrackingAreas];
+    if (_area) [self removeTrackingArea:_area];
+    _area = [[NSTrackingArea alloc] initWithRect:self.bounds
+                                         options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow
+                                           owner:self
+                                        userInfo:nil];
+    [self addTrackingArea:_area];
+}
+
+- (void)mouseDown:(NSEvent *)e
+{
+    NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
+    fr_ui_click(&g_ui, (float)p.x, (float)p.y);
+    self.needsDisplay = YES;
+}
+
+- (void)mouseMoved:(NSEvent *)e
+{
+    NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
+    if (fr_ui_hover(&g_ui, (float)p.x, (float)p.y)) self.needsDisplay = YES;
+}
+
+- (void)mouseExited:(NSEvent *)e
+{
+    (void)e;
+    if (fr_ui_hover(&g_ui, -1, -1)) self.needsDisplay = YES;
+}
+
+- (void)scrollWheel:(NSEvent *)e
+{
+    fr_ui_wheel(&g_ui, (float)(-e.scrollingDeltaY * (e.hasPreciseScrollingDeltas ? 1 : 16)));
+    self.needsDisplay = YES;
+}
+
+- (BOOL)performKeyEquivalent:(NSEvent *)e  // there is no Edit or File menu that would do it
+{
+    if ((e.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask & ~NSEventModifierFlagCapsLock) != NSEventModifierFlagCommand)
+        return [super performKeyEquivalent:e];
+    if (e.keyCode == kVK_ANSI_W) {
+        [self.window performClose:nil];
+        return YES;
+    }
+    if (e.keyCode == kVK_ANSI_V) {
+        NSString *s = [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString];
+        if (s.length > 200) s = [s substringToIndex:200];
+        s = [[s componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsJoinedByString:@" "];
+        if (s.UTF8String) fr_ui_text(&g_ui, s.UTF8String);
+        self.needsDisplay = YES;
+        return YES;
+    }
+    return [super performKeyEquivalent:e];
+}
+
+- (void)keyDown:(NSEvent *)e
+{
+    int key = -1;
+    switch (e.keyCode) {
+    case kVK_Tab: key = e.modifierFlags & NSEventModifierFlagShift ? FR_KEY_BACKTAB : FR_KEY_TAB; break;
+    case kVK_Return: case kVK_ANSI_KeypadEnter: key = FR_KEY_ENTER; break;
+    case kVK_Space: key = FR_KEY_SPACE; break;
+    case kVK_Escape: key = FR_KEY_ESC; break;
+    case kVK_UpArrow: key = FR_KEY_UP; break;
+    case kVK_DownArrow: key = FR_KEY_DOWN; break;
+    case kVK_LeftArrow: key = FR_KEY_LEFT; break;
+    case kVK_RightArrow: key = FR_KEY_RIGHT; break;
+    case kVK_Delete: key = FR_KEY_BACKSPACE; break;
+    }
+    if (key >= 0) {
+        if (fr_ui_key(&g_ui, key)) {
+            [self.window performClose:nil];
+            return;
+        }
+    } else if (!(e.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl)) && e.characters.length) {
+        unichar c = [e.characters characterAtIndex:0];
+        if (c < 0xF700 || c > 0xF8FF) fr_ui_text(&g_ui, e.characters.UTF8String);  // not a function key
+    }
+    self.needsDisplay = YES;
+}
+
+- (void)stop
+{
+    [_timer invalidate];
+    _timer = nil;
+}
+
+// VoiceOver reads the page: the switches and buttons are drawn, so they are described here.
+- (BOOL)isAccessibilityElement { return YES; }
+- (NSAccessibilityRole)accessibilityRole { return NSAccessibilityGroupRole; }
+- (NSString *)accessibilityLabel { return L(@"Настройки FastRevers. Те же переключатели есть в меню FastRevers.", @"FastRevers settings. The same switches are in the FastRevers menu."); }
+@end
+
+// exceptions.txt was changed (by an editor or by learning): the open window shows it.
+static void SettingsReload(void)
+{
+    if (!g_uiOpen) return;
+    fr_ui_reload(&g_ui);
+    g_uiWindow.contentView.needsDisplay = YES;
+}
+
+static void ShowSettings(void)
+{
+    if (!g_uiOpen) {
+        UiPrepare();
+        g_uiLogin = LoginEnabled();
+        fr_ui_open(&g_ui, &g_uiHost, FR_TAB_FIX, UiNow());
+        g_uiOpen = YES;
+        NSScreen *screen = NSScreen.mainScreen;
+        double h = MIN((double)FR_UI_H, screen ? screen.visibleFrame.size.height - 30 : (double)FR_UI_H);
+        g_uiWindow = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, FR_UI_W, h)
+                                                 styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable
+                                                   backing:NSBackingStoreBuffered
+                                                     defer:NO];
+        g_uiWindow.releasedWhenClosed = NO;
+        g_uiWindow.title = L(@"FastRevers — настройки", @"FastRevers settings");
+        g_uiWindow.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+        g_uiWindow.titlebarAppearsTransparent = YES;
+        g_uiWindow.backgroundColor = Rgb(0x18181a);
+        FRBoardView *v = [[FRBoardView alloc] initWithFrame:NSMakeRect(0, 0, FR_UI_W, h)];
+        g_uiWindow.contentView = v;
+        [g_uiWindow makeFirstResponder:v];
+        [g_uiWindow center];
+        __weak FRBoardView *view = v;  // a switch in the menu bar menu shows in the open window
+        id changed = [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification
+                                                                     object:nil
+                                                                      queue:NSOperationQueue.mainQueue
+                                                                 usingBlock:^(NSNotification *n) {
+                                                                     (void)n;
+                                                                     view.needsDisplay = YES;
+                                                                 }];
+        __block id seen = [NSNotificationCenter.defaultCenter addObserverForName:NSWindowWillCloseNotification
+                                                                          object:g_uiWindow
+                                                                           queue:nil
+                                                                      usingBlock:^(NSNotification *n) {
+                                                                          (void)n;
+                                                                          [(FRBoardView *)g_uiWindow.contentView stop];
+                                                                          g_uiOpen = NO;
+                                                                          fr_ui_close(&g_ui);
+                                                                          [NSNotificationCenter.defaultCenter removeObserver:seen];
+                                                                          [NSNotificationCenter.defaultCenter removeObserver:changed];
+                                                                          seen = nil;
+                                                                      }];
+    }
+    [NSApp activateIgnoringOtherApps:YES];
+    [g_uiWindow makeKeyAndOrderFront:nil];
+}
+
+static char *SampleExceptions(size_t *n)
+{
+    static const char text[] = "nginx\nвпн\nkubectl\nгуглдок\n@Visual Studio Code\n";
+    *n = sizeof text - 1;
+    return strdup(text);
+}
+
+// FastRevers --render-settings <folder>: pictures of every page, for checks (nothing is read or saved).
+static int RenderSettings(NSString *dir)
+{
+    int bad = 0;
+    g_optTwoCaps = YES;
+    g_uiLogin = 1;
+    for (int lang = 0; lang < 2; lang++)
+        for (int tab = 0; tab <= FR_TAB_COUNT; tab++) {  // the last picture: the board in motion
+            g_ruUI = lang == 0;
+            UiPrepare();
+            g_uiHost.calm = 0;
+            g_uiHost.exc_read = SampleExceptions;
+            NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                                                                            pixelsWide:FR_UI_W
+                                                                            pixelsHigh:FR_UI_H
+                                                                         bitsPerSample:8
+                                                                       samplesPerPixel:4
+                                                                              hasAlpha:YES
+                                                                              isPlanar:NO
+                                                                        colorSpaceName:NSDeviceRGBColorSpace
+                                                                           bytesPerRow:0
+                                                                          bitsPerPixel:0];
+            NSGraphicsContext *c = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+            CGContextTranslateCTM(c.CGContext, 0, FR_UI_H);
+            CGContextScaleCTM(c.CGContext, 1, -1);
+            [NSGraphicsContext saveGraphicsState];
+            NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:c.CGContext flipped:YES];
+            fr_ui_open(&g_ui, &g_uiHost, tab % FR_TAB_COUNT, 0);
+            const double times[] = {0, 700, 910, tab == FR_TAB_COUNT ? 1100 : 3000};
+            for (int i = 0; i < 4; i++) fr_ui_draw(&g_ui, &kUiDraw, FR_UI_W, FR_UI_H, times[i]);
+            fr_ui_close(&g_ui);
+            [NSGraphicsContext restoreGraphicsState];
+            NSString *path = [dir stringByAppendingPathComponent:[NSString stringWithFormat:@"settings-%s-%d.png", lang ? "en" : "ru", tab]];
+            if (![[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:path atomically:YES]) bad++;
+        }
+    printf("settings pictures: %d failed\n", bad);
+    return bad;
+}
+
 @interface LSDelegate : NSObject <NSApplicationDelegate, NSMenuDelegate>
 @end
 
@@ -1146,15 +1530,18 @@ static void AskUpdateConsent(void)
     }
     [self add:m title:L(@"Автопереключение", @"Auto-switching") action:@selector(toggleAuto:) on:g_optAuto];
     [self add:m title:L(@"Двойной Shift — исправить", @"Double Shift to fix") action:@selector(toggleShift:) on:g_optShift];
-    NSMenu *more = [NSMenu new];
-    [self add:more title:L(@"Отменять исправление клавишей Delete", @"Delete right after a fix undoes it")
-       action:@selector(toggleBackUndo:) on:g_optBackUndo];
-    [self add:more title:L(@"Исправлять ДВе ЗАглавные в начале слова", @"Fix TWo CApitals at the start of a word")
-       action:@selector(toggleTwoCaps:) on:g_optTwoCaps];
-    [self add:more title:L(@"Звук при исправлении", @"Sound on every fix") action:@selector(toggleSound:) on:g_optSound];
-    [self add:more title:L(@"Правый ⌘ — переключить раскладку", @"Right ⌘ switches the layout")
-       action:@selector(toggleRightCmd:) on:g_optRightCmd];
-    [m addItemWithTitle:L(@"Настройки", @"Options") action:nil keyEquivalent:@""].submenu = more;
+    [self add:m title:L(@"Настройки…", @"Settings…") action:@selector(openSettings:) on:NO];
+    if (NSWorkspace.sharedWorkspace.voiceOverEnabled) {  // the drawn window says nothing to VoiceOver: the same switches here
+        NSMenu *more = [NSMenu new];
+        [self add:more title:L(@"Отменять исправление клавишей Delete", @"Delete right after a fix undoes it")
+           action:@selector(toggleBackUndo:) on:g_optBackUndo];
+        [self add:more title:L(@"Исправлять ДВе ЗАглавные в начале слова", @"Fix TWo CApitals at the start of a word")
+           action:@selector(toggleTwoCaps:) on:g_optTwoCaps];
+        [self add:more title:L(@"Звук при исправлении", @"Sound on every fix") action:@selector(toggleSound:) on:g_optSound];
+        [self add:more title:L(@"Правый ⌘ — переключить раскладку", @"Right ⌘ switches the layout")
+           action:@selector(toggleRightCmd:) on:g_optRightCmd];
+        [m addItemWithTitle:L(@"Переключатели", @"Switches") action:nil keyEquivalent:@""].submenu = more;
+    }
     [self add:m title:L(@"Запускать при входе в систему", @"Open at login") action:@selector(toggleLogin:) on:LoginEnabled()];
     [self add:m title:L(@"Исключения…", @"Exceptions…") action:@selector(openExceptions:) on:NO];
     [self add:m title:L(@"Перечитать исключения", @"Reload exceptions") action:@selector(reloadExceptions:) on:NO];
@@ -1238,6 +1625,12 @@ static void AskUpdateConsent(void)
     [NSUserDefaults.standardUserDefaults setBool:g_optRightCmd forKey:@"rightCommandSwitch"];
 }
 
+- (void)openSettings:(id)sender
+{
+    (void)sender;
+    ShowSettings();
+}
+
 - (void)toggleShift:(id)sender
 {
     (void)sender;
@@ -1249,6 +1642,8 @@ static void AskUpdateConsent(void)
 {
     (void)sender;
     SetLogin(!LoginEnabled());
+    g_uiLogin = LoginEnabled();
+    SettingsReload();
 }
 
 - (void)openExceptions:(id)sender
@@ -1434,6 +1829,7 @@ int main(int argc, const char *argv[])
             if ([lang hasPrefix:@"ru"]) g_ruUI = YES;
         if (argc >= 2 && strcmp(argv[1], "--selftest") == 0) return SelfTest();
         if (argc >= 3 && strcmp(argv[1], "--render-icon") == 0) return RenderIcon(@(argv[2]));
+        if (argc >= 3 && strcmp(argv[1], "--render-settings") == 0) return RenderSettings(@(argv[2]));
         NSApplication *app = NSApplication.sharedApplication;
         g_delegate = [LSDelegate new];
         app.delegate = g_delegate;

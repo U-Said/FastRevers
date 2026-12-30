@@ -168,6 +168,7 @@ jobs:
             echo "Rosetta is not available here: Intel slice not run"
           fi
           build/macos/FastRevers.app/Contents/MacOS/FastRevers --render-icon menubar-icon.png
+          mkdir settings && build/macos/FastRevers.app/Contents/MacOS/FastRevers --render-settings settings
 
       - name: Package
         run: |
@@ -188,7 +189,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: menubar-icon
-          path: menubar-icon.png
+          path: |
+            menubar-icon.png
+            settings/*.png
           retention-days: 7
 
   # Linux: one archive per processor with two builds, for glibc (built on Ubuntu 22.04, so it runs on systems from

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the Linux programs into OUT (default build/linux/<libc>): the service fastreversd, the session helper
 # fastrevers and the test test_daemon. Needs only a C compiler and the C library headers: libxkbcommon, libsystemd
-# (or libelogind) and libX11 are loaded at run time when present.
+# (or libelogind), libX11 and libcairo are loaded at run time when present.
 #   sh linux/build.sh [OUT]
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -15,7 +15,7 @@ LDFLAGS="-pie -Wl,-z,relro,-z,now -Wl,--as-needed"
 # shellcheck disable=SC2086
 $CC $CFLAGS -o "$OUT/fastreversd" "$ROOT/linux/daemon.c" "$ROOT/core/ls_core.c" $LDFLAGS -ldl
 # shellcheck disable=SC2086
-$CC $CFLAGS -o "$OUT/fastrevers" "$ROOT/linux/agent.c" "$ROOT/core/ls_core.c" $LDFLAGS -ldl
+$CC $CFLAGS -o "$OUT/fastrevers" "$ROOT/linux/agent.c" "$ROOT/core/ls_core.c" "$ROOT/core/fr_ui.c" $LDFLAGS -ldl
 # shellcheck disable=SC2086
 $CC $CFLAGS -o "$OUT/test_daemon" "$ROOT/linux/test_daemon.c" $LDFLAGS
 strip "$OUT/fastreversd" "$OUT/fastrevers"

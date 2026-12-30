@@ -14,7 +14,7 @@ with administrator rights (root) (systemd, OpenRC or runit) that starts with the
 Use
   - Type: a word in the wrong layout is fixed after Space.
   - Double Shift or Pause: fix the last word by hand (again: back). Undoing a fix teaches FastRevers that word.
-  - The icon menu: auto-switching on/off, double Shift, Backspace undoes a fix, fixing TWo CApitals,
+  - The icon menu: Settings (the window with everything), auto-switching on/off, double Shift, Backspace undoes a fix, fixing TWo CApitals,
     exceptions, updates, privacy,
     support the project: https://app.lava.top/4179967925
   - Exceptions: ~/.config/fastrevers/exceptions.txt (one word per line; @program turns FastRevers off there).
@@ -65,7 +65,7 @@ FastRevers исправляет слова, набранные не в той р
   - Печатайте: слово в неверной раскладке исправится после пробела.
   - Двойной Shift или Pause: исправить последнее слово вручную (ещё раз — вернуть). Отменённое исправление
     FastRevers запоминает.
-  - Меню значка: автопереключение, двойной Shift, отмена исправления клавишей Backspace, исправление
+  - Меню значка: «Настройки…» (окно, где есть всё), автопереключение, двойной Shift, отмена исправления клавишей Backspace, исправление
     ДВух ЗАглавных, исключения, обновления, конфиденциальность,
     поддержать проект: https://app.lava.top/4179967925
   - Исключения: ~/.config/fastrevers/exceptions.txt (одно слово в строке; @программа отключает FastRevers в ней).
