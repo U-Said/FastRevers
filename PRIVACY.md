@@ -2,7 +2,7 @@
 
 **Русский** · [English](#privacy-policy)
 
-Редакция от 25 декабря 2026 г., для FastRevers 2.5 (Windows, macOS, Linux) и расширения FastRevers для браузеров 1.0 (раздел [«Расширение для браузеров»](#расширение-для-браузеров)). До версии 2.2 программа называлась LiteSwitcher, до 2.1 — LS. Прежние редакции — в истории этого файла в git.
+Редакция от 30 декабря 2026 г., для FastRevers 2.6 (Windows, macOS, Linux) и расширения FastRevers для браузеров 1.0 (раздел [«Расширение для браузеров»](#расширение-для-браузеров)). До версии 2.2 программа называлась LiteSwitcher, до 2.1 — LS. Прежние редакции — в истории этого файла в git.
 
 ## Кто отвечает
 
@@ -13,6 +13,7 @@ FastRevers — бесплатная программа с открытым ко�
 - **Нажатия клавиш текущего слова.** FastRevers держит их только в памяти, не больше 100 клавиш, чтобы понять, в той ли раскладке набрано слово. Слово забывается при Enter, Tab, стрелках, клике мышью, переключении окна и сочетаниях клавиш (Ctrl, Alt, Win; на Mac — Cmd). На диск нажатия не записываются.
 - **В Linux нажатия читает системная служба.** Служба `fastreversd` работает с правами администратора (root) и запускается вместе с компьютером. Только так программа одинаково работает в X11 и Wayland. Служба получает нажатия всех клавиатур компьютера во всех программах, в том числе в полях паролей: отличить их в Linux нельзя (см. «Поля паролей»). Нажатия она не перехватывает и не задерживает. Она видит и нажатия мыши и тачпада — только чтобы забыть текущее слово. Как и на других системах, служба держит в памяти только клавиши текущего слова и не записывает их ни на диск, ни в журналы. Исправление она печатает через свою виртуальную клавиатуру (`/dev/uinput`). Если в этот момент клавиша на настоящей клавиатуре ещё удерживается, служба сначала отпускает её, записывая в устройство этой клавиатуры только событие «клавиша отпущена». Служба помогает только пользователю, который сейчас за экраном. Его помощнику в сеансе она передаёт слово, исправление которого вы отменили, чтобы записать его в исключения, и, если клавиша, нажатая через такое виртуальное устройство (XTest), ещё удерживается, — её код, чтобы помощник её отпустил (см. ниже). Других нажатий она ему не передаёт. В сеть служба выходит только для установки обновления (см. «Проверка новой версии»). Помощник `fastrevers` работает от вашего имени: он узнаёт и переключает раскладку средствами рабочего стола и показывает значок с меню. В X11 помощник также получает коды клавиш и щелчки виртуальных устройств ввода без файла устройства (XTest): их используют программы удалённого доступа (например, RustDesk, VNC), экранные клавиатуры и другие программы, которые вводят за вас. Служба через `/dev/input` их не видит. Помощник передаёт службе только коды клавиш и щелчков по локальному сокету `/run/fastrevers.sock`, как и клавиатура, и нигде не хранит их; события настоящих клавиатур он отбрасывает. В Wayland это не нужно: там такой ввод идёт через `/dev/uinput`, и служба его уже видит.
 - **Выделенный текст, когда вы исправляете его, меняете регистр или транслитерируете (Windows и Mac).** Для этого FastRevers копирует его через буфер обмена, как Ctrl+C (на Mac — Cmd+C), а потом возвращает прежнее содержимое буфера. Выделение копирует в буфер программа, в которой вы работаете. Поэтому, если в Windows включён журнал буфера обмена (Win+V) или его синхронизация, скопированный фрагмент может туда попасть; на Mac — в менеджеры буфера обмена и Universal Clipboard. Исправленный текст FastRevers помечает, чтобы он туда не попадал. В Linux исправления выделенного текста нет.
+- **Вставка в окне настроек.** Если вы вставляете слово в поле «Новое слово» (Ctrl+V, на Mac — Cmd+V), FastRevers берёт из буфера обмена не больше 200 знаков текста. В файл исключений они попадают только после нажатия «Добавить» или Enter.
 - **Имя активной программы** (в Windows — имя процесса, на Mac — идентификатор приложения). Оно нужно только для сверки со списком исключений и для того, чтобы не трогать терминалы. Не сохраняется. В Linux — класс окна, и только в X11, Sway и Hyprland; в GNOME и KDE под Wayland программа на переднем плане неизвестна.
 
 ## Что записывается на диск и где
@@ -32,7 +33,7 @@ FastRevers — бесплатная программа с открытым ко�
 
 ## Чего в программе нет
 
-Телеметрии, аналитики, рекламы и учётных записей. FastRevers не отправляет ни автору, ни кому-либо ещё ни нажатий, ни текста, ни настроек, ни исключений. В сеть программа обращается только для проверки новой версии, и только если вы это разрешили (раздел [«Проверка новой версии»](#проверка-новой-версии)). Браузер открывается только пунктами меню «Конфиденциальность…» (эта страница) и «[Поддержать проект (lava.top)…](https://app.lava.top/4179967925)».
+Телеметрии, аналитики, рекламы и учётных записей. FastRevers не отправляет ни автору, ни кому-либо ещё ни нажатий, ни текста, ни настроек, ни исключений. В сеть программа обращается только для проверки новой версии, и только если вы это разрешили (раздел [«Проверка новой версии»](#проверка-новой-версии)). Браузер открывается только пунктами меню «Конфиденциальность…» (эта страница) и «[Поддержать проект…](https://app.lava.top/4179967925)» и такими же кнопками в окне настроек; там же есть кнопка fastrevers.com. Ещё страницу выпусков на GitHub открывает кнопка «Открыть страницу», если обновление из программы не получилось, а в Linux — «Обновить», если служба FastRevers не запущена.
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
@@ -56,7 +57,7 @@ This program will not transfer any information to other networked systems unless
 ## Сторонние сервисы
 
 - **GitHub** — скачивание программы и обновлений, Issues. Действует [политика конфиденциальности GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
-- **lava.top** — добровольный донат по пункту «[Поддержать проект (lava.top)…](https://app.lava.top/4179967925)». Платёж принимает платформа lava.top (LAVALANE LTD, Кипр). Данные плательщика обрабатывают она и её платёжные провайдеры по своим правилам: <https://lava.top/docs/terms>.
+- **lava.top** — добровольный донат по пункту «[Поддержать проект…](https://app.lava.top/4179967925)». Платёж принимает платформа lava.top (LAVALANE LTD, Кипр). Данные плательщика обрабатывают она и её платёжные провайдеры по своим правилам: <https://lava.top/docs/terms>.
 - **Магазины расширений** — Chrome Web Store (Google), Microsoft Edge Add-ons (Microsoft), Firefox Add-ons (Mozilla) и Opera add-ons (Opera). Через них расширение устанавливается и обновляется; они обрабатывают данные по своим политикам. В их панелях автор видит только общие цифры: число установок и пользователей и их разбивку (например, по странам, языкам или версиям), а также отзывы, которые пользователи публикуют сами. Сведений об отдельных пользователях у автора нет.
 
 ## Сайт fastrevers.com
@@ -89,7 +90,7 @@ This program will not transfer any information to other networked systems unless
 - **`storage`** — хранить настройки и исключения;
 - **`contextMenus`** — пункт «Исправить раскладку выделенного» в меню правой кнопки.
 
-**Чего в расширении нет:** сетевого кода, телеметрии, аналитики, рекламы, учётных записей и загружаемого кода. Расширение ничего не отправляет ни автору, ни кому-либо ещё. Сайты открываются только ссылками в окне расширения и на странице исключений: «Конфиденциальность» (эта страница), «[Поддержать проект (lava.top)](https://app.lava.top/4179967925)» и fastrevers.com. Устанавливает и обновляет расширение магазин браузера по своим правилам (Chrome Web Store, Microsoft Edge Add-ons, Firefox Add-ons и др.). Обращение с данными в расширении соответствует политике Chrome Web Store о данных пользователей (Chrome Web Store User Data Policy), включая требования Limited Use.
+**Чего в расширении нет:** сетевого кода, телеметрии, аналитики, рекламы, учётных записей и загружаемого кода. Расширение ничего не отправляет ни автору, ни кому-либо ещё. Сайты открываются только ссылками в окне расширения и на странице исключений: «Конфиденциальность» (эта страница), «[Поддержать проект](https://app.lava.top/4179967925)» и fastrevers.com. Устанавливает и обновляет расширение магазин браузера по своим правилам (Chrome Web Store, Microsoft Edge Add-ons, Firefox Add-ons и др.). Обращение с данными в расширении соответствует политике Chrome Web Store о данных пользователей (Chrome Web Store User Data Policy), включая требования Limited Use.
 
 **Что видит сайт.** Исправленное слово расширение вставляет в поле как обычный ввод. Сайт видит его так же, как набранный вами текст, и обрабатывает или отправляет по своим правилам. Нажатие пробела или Pause, которым расширение исправляет слово, сайт не получает.
 
@@ -113,7 +114,7 @@ This program will not transfer any information to other networked systems unless
 
 [Русский](#конфиденциальность-fastrevers) · **English**
 
-Version of 25 December 2026, for FastRevers 2.5 (Windows, macOS, Linux) and the FastRevers browser extension 1.0 (see [Browser extension](#browser-extension)). Before version 2.2 the app was called LiteSwitcher, and LS before 2.1. Earlier versions are in this file's git history.
+Version of 30 December 2026, for FastRevers 2.6 (Windows, macOS, Linux) and the FastRevers browser extension 1.0 (see [Browser extension](#browser-extension)). Before version 2.2 the app was called LiteSwitcher, and LS before 2.1. Earlier versions are in this file's git history.
 
 ## Who is responsible
 
@@ -124,6 +125,7 @@ FastRevers is free, open-source software (MIT License) by [U-Said](https://githu
 - **The keys of the current word.** FastRevers keeps them in memory only, at most 100 keys, to tell whether the word was typed in the wrong layout. The word is forgotten on Enter, Tab, arrows, a mouse click, a window switch and keyboard shortcuts (Ctrl, Alt, Win; Cmd on a Mac). Keystrokes are never written to disk.
 - **On Linux a system service reads the keys.** The service `fastreversd` runs with administrator rights (root) and starts with the computer; this is the only way the app works the same on X11 and Wayland. It receives the key presses of every keyboard of the computer in every app, password fields included: Linux gives no way to tell them apart (see “Password fields”). It does not intercept or delay them. It also sees mouse and touchpad clicks, only to forget the current word. As on other systems, it keeps only the keys of the current word in memory and never writes them to disk or to any log. It types the fix through its own virtual keyboard (`/dev/uinput`). If a key on a real keyboard is still held at that moment, the service first releases it by writing only a “key released” event to that keyboard's device. The service helps only the user who is at the screen. To that user's session helper it passes a word whose fix you undid, so that it is added to the exceptions, and, if a key pressed through such a virtual device (XTest) is still held, the code of that key, so that the helper releases it (see below). It passes no other key presses to it. The service goes online only to install an update (see “Checking for a new version”). The helper `fastrevers` runs as you: it reads and switches the layout through your desktop and shows the icon and its menu. On X11 the helper also receives the key codes and clicks of virtual input devices that have no device file (XTest): remote desktop programs (such as RustDesk or VNC), on-screen keyboards and other programs that type for you use them. The service cannot see them through `/dev/input`. The helper passes only the key and click codes to the service over the local socket `/run/fastrevers.sock`, as a keyboard does, and stores them nowhere; it discards the events of real keyboards. On Wayland this is not needed: such input goes through `/dev/uinput`, which the service already sees.
 - **Selected text when you convert it, change its case or transliterate it (Windows and Mac).** To do this FastRevers copies it via the clipboard, like Ctrl+C (Cmd+C on a Mac), and then restores the previous clipboard contents. The selection is copied by the app you are working in, so if Windows clipboard history (Win+V) or its sync is on, the copied fragment may be saved there; on a Mac, in clipboard managers and Universal Clipboard. The converted text is marked so that it is not. Linux has no conversion of selected text.
+- **Pasting in the settings window.** If you paste a word into the “New word” field (Ctrl+V, Cmd+V on a Mac), FastRevers reads no more than 200 characters of text from the clipboard. They go into the exceptions file only when you press “Add” or Enter.
 - **The name of the active app** (the process name on Windows, the bundle id on a Mac), only to check it against the exceptions list and to leave terminals alone. It is not stored. On Linux, the window class, and only on X11, Sway and Hyprland; under Wayland in GNOME and KDE the app in front is not known.
 
 ## What is written to disk, and where
@@ -143,7 +145,7 @@ FastRevers is free, open-source software (MIT License) by [U-Said](https://githu
 
 ## What the app does not have
 
-No telemetry, analytics, ads or accounts. FastRevers sends nothing you type, no settings and no exceptions to its author or anyone else. It goes online only to check for a new version, and only if you allowed it (section [“Checking for a new version”](#checking-for-a-new-version)). A browser opens only from the menu items “Privacy…” (this page) and “[Support the project (lava.top)…](https://app.lava.top/4179967925)”.
+No telemetry, analytics, ads or accounts. FastRevers sends nothing you type, no settings and no exceptions to its author or anyone else. It goes online only to check for a new version, and only if you allowed it (section [“Checking for a new version”](#checking-for-a-new-version)). A browser opens only from the menu items “Privacy…” (this page) and “[Support the project…](https://app.lava.top/4179967925)” and from the same buttons in the settings window, which also has a fastrevers.com button. The releases page on GitHub also opens from the “Open the page” button if updating from inside the app fails, and on Linux from “Update” if the FastRevers service is not running.
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
@@ -167,7 +169,7 @@ On Linux password fields are not recognised in any app. The service sees the key
 ## Third-party services
 
 - **GitHub**: downloads of the app and its updates, and Issues, under [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
-- **lava.top**: voluntary donations from “[Support the project (lava.top)…](https://app.lava.top/4179967925)”. The payment is accepted by the lava.top platform (LAVALANE LTD, Cyprus); payer data is processed by it and its payment providers under their own terms: <https://lava.top/docs/terms>.
+- **lava.top**: voluntary donations from “[Support the project…](https://app.lava.top/4179967925)”. The payment is accepted by the lava.top platform (LAVALANE LTD, Cyprus); payer data is processed by it and its payment providers under their own terms: <https://lava.top/docs/terms>.
 - **Extension stores**: Chrome Web Store (Google), Microsoft Edge Add-ons (Microsoft), Firefox Add-ons (Mozilla) and Opera add-ons (Opera). They install and update the extension and handle data under their own policies. In their dashboards the author sees only totals: installs and users and their breakdown (for example by country, language or version), plus reviews that users publish themselves; nothing about individual users.
 
 ## Website fastrevers.com
@@ -200,7 +202,7 @@ Browser sync (`storage.sync`) is not used, so the exceptions do not go to the br
 - **`storage`**, to keep the settings and exceptions;
 - **`contextMenus`**, for the “Fix the layout of the selection” item in the right-click menu.
 
-**What the extension does not have:** no network code, telemetry, analytics, ads, accounts or remotely loaded code. It sends nothing to its author or anyone else. Websites open only from the links in its popup and exceptions page: “Privacy” (this page), “[Support the project (lava.top)](https://app.lava.top/4179967925)” and fastrevers.com. The extension is installed and updated by the browser's store under its own terms (Chrome Web Store, Microsoft Edge Add-ons, Firefox Add-ons and others). The extension's handling of user data complies with the Chrome Web Store User Data Policy, including the Limited Use requirements.
+**What the extension does not have:** no network code, telemetry, analytics, ads, accounts or remotely loaded code. It sends nothing to its author or anyone else. Websites open only from the links in its popup and exceptions page: “Privacy” (this page), “[Support the project](https://app.lava.top/4179967925)” and fastrevers.com. The extension is installed and updated by the browser's store under its own terms (Chrome Web Store, Microsoft Edge Add-ons, Firefox Add-ons and others). The extension's handling of user data complies with the Chrome Web Store User Data Policy, including the Limited Use requirements.
 
 **What the site sees.** The extension inserts the fixed word into the field as ordinary input. The site sees it like any text you type and handles or sends it under its own rules. The Space or Pause press that triggers a fix is not passed to the site.
 

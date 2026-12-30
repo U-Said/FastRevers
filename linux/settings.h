@@ -481,7 +481,7 @@ static int settings_window(int has_auto)
                 unsigned long type, n = 0, after;
                 int fmt;
                 unsigned char *data = NULL;
-                if (e.sel.prop && W.XGetWindowProperty(d, win, paste, 0, 64, 1, 0, &type, &fmt, &n, &after, &data) == 0 && data) {
+                if (e.sel.prop && W.XGetWindowProperty(d, win, paste, 0, 50 /* 200 bytes */, 1, 0, &type, &fmt, &n, &after, &data) == 0 && data) {
                     if (fmt == 8) {
                         for (unsigned long i = 0; i < n; i++)
                             if (data[i] == '\n' || data[i] == '\r' || data[i] == '\t')
