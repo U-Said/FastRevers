@@ -1171,7 +1171,7 @@ static void AskUpdateConsent(void)
     [self add:m title:L(@"Проверить сейчас", @"Check now") action:@selector(checkNow:) on:NO];
     [m addItem:NSMenuItem.separatorItem];
     [self add:m title:L(@"Конфиденциальность…", @"Privacy…") action:@selector(openPrivacy:) on:NO];
-    [self add:m title:L(@"Поддержать проект (lava.top)…", @"Support the project (lava.top)…") action:@selector(openDonate:) on:NO];
+    [self add:m title:L(@"Поддержать проект…", @"Support the project…") action:@selector(openDonate:) on:NO];
     NSMenuItem *quit = [m addItemWithTitle:L(@"Выйти из FastRevers", @"Quit FastRevers") action:@selector(terminate:) keyEquivalent:@"q"];
     quit.target = NSApp;
 }

@@ -1959,7 +1959,7 @@ void ShowMenu()
     }
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     add(IDM_PRIVACY, T(L"Конфиденциальность…", L"Privacy…"), false);
-    add(IDM_DONATE, T(L"Поддержать проект (lava.top)…", L"Support the project (lava.top)…"), false);
+    add(IDM_DONATE, T(L"Поддержать проект…", L"Support the project…"), false);
     add(IDM_EXIT, T(L"Выход", L"Exit"), false);
     POINT pt;
     GetCursorPos(&pt);

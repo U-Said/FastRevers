@@ -42,7 +42,7 @@
     "message": "Privacy"
   },
   "linkDonate": {
-    "message": "Support the project (lava.top)"
+    "message": "Support the project"
   },
   "excHeader1": {
     "message": "# FastRevers exceptions. One word per line: it will not be auto-fixed."

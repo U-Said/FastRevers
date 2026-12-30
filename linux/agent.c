@@ -1418,7 +1418,7 @@ static const char *menu_label(int id, char *buf, size_t cap)
     case M_UPDON: return T("Проверять обновления", "Check for updates");
     case M_UPDNOW: return T("Проверить сейчас", "Check now");
     case M_PRIVACY: return T("Конфиденциальность…", "Privacy…");
-    case M_DONATE: return T("Поддержать проект (lava.top)…", "Support the project (lava.top)…");
+    case M_DONATE: return T("Поддержать проект…", "Support the project…");
     case M_ABOUT: snprintf(buf, cap, "FastRevers %s", LS_VERSION); return buf;
     case M_QUIT: return T("Выйти из FastRevers", "Quit FastRevers");
     }
