@@ -1,5 +1,5 @@
 # FastRevers
-<sub>Version 2.6.1 · Версия 2.6.1</sub>
+<sub>Version 2.6.2 · Версия 2.6.2</sub>
 
 <img src="docs/fastrevers-tablo.gif" width="200" alt="FastRevers">
 
@@ -19,7 +19,7 @@ Typed `ghbdtn` when you meant «привет»? FastRevers notices it when you p
 **Like FastRevers? [Support the project with a donation](https://app.lava.top/4179967925)** ([details](#support-the-project))
 
 ## Download
-<sub>FastRevers 2.6.1 · [all versions](https://github.com/U-Said/FastRevers/releases)</sub>
+<sub>FastRevers 2.6.2 · [all versions](https://github.com/U-Said/FastRevers/releases)</sub>
 
 | System | File |
 |---|---|
@@ -92,7 +92,7 @@ The installer asks for the administrator password: it installs the system servic
 
 **Usage.** Space fixes a word typed in the wrong layout; a double `Shift` or `Pause` converts the last word (again: back). The icon menu: auto-switching, double Shift, `Backspace` undoes a fix, fixing TWo CApitals, exceptions, updates (“Install updates automatically” is off by default). Converting selected text is not available on Linux, and password fields are not recognised; details in `README.txt` in the archive.
 
-**Typing through RustDesk.** On X11, set the keyboard mode of RustDesk to **Map** (the keyboard icon in the session toolbar). In the other modes RustDesk itself switches the layout of the remote computer while you type, and FastRevers cannot fix words reliably.
+**Typing through RustDesk.** On X11, set the keyboard mode of RustDesk to **Map** (the keyboard icon in the session toolbar). In the other modes RustDesk itself switches the layout of the remote computer while you type, and FastRevers cannot fix words reliably. On Windows, FastRevers does nothing in a RustDesk window: words are fixed by FastRevers on the remote computer, so install it there.
 
 ## Browser extension
 
@@ -191,7 +191,7 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 **Нравится FastRevers? [Поддержите проект донатом](https://app.lava.top/4179967925)** ([подробнее](#поддержать-проект))
 
 ## Скачать
-<sub>FastRevers 2.6.1 · [все версии](https://github.com/U-Said/FastRevers/releases)</sub>
+<sub>FastRevers 2.6.2 · [все версии](https://github.com/U-Said/FastRevers/releases)</sub>
 
 | Система | Файл |
 |---|---|
@@ -280,7 +280,7 @@ sh FastRevers-Linux-x64/install.sh
 
 **Как пользоваться.** Пробел исправляет слово в неверной раскладке; двойной `Shift` или `Pause` исправляет последнее слово (ещё раз — вернуть). Меню значка: автопереключение, двойной Shift, отмена исправления клавишей `Backspace`, исправление ДВух ЗАглавных, исключения, обновления (галочка «Устанавливать обновления автоматически» по умолчанию снята). Исправления выделенного текста в Linux нет, поля паролей не распознаются; подробности — в `README.txt` в архиве.
 
-**Если печатаете через RustDesk.** В X11 выберите в RustDesk режим клавиатуры **Map** (значок клавиатуры на панели сеанса). В других режимах RustDesk сам переключает раскладку удалённого компьютера, пока вы печатаете, и FastRevers не может надёжно исправлять слова.
+**Если печатаете через RustDesk.** В X11 выберите в RustDesk режим клавиатуры **Map** (значок клавиатуры на панели сеанса). В других режимах RustDesk сам переключает раскладку удалённого компьютера, пока вы печатаете, и FastRevers не может надёжно исправлять слова. В Windows FastRevers не вмешивается в окно RustDesk: слова исправляет FastRevers на удалённом компьютере, поэтому установите его там.
 
 ## Расширение для браузеров
 

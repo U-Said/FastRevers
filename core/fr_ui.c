@@ -927,7 +927,7 @@ int fr_ui_selftest(void)
     static FrUi u;
     int bad = 0;
     FrDraw d = {NULL, t_rect, t_text, t_width, t_clip};
-    FrHost h = {0x1FF | FR_HAS_HOTKEYS | FR_HAS_CHECKNOW, 1, 0, "2.6.1", t_get, t_set, t_act, t_read, t_write, t_name,
+    FrHost h = {0x1FF | FR_HAS_HOTKEYS | FR_HAS_CHECKNOW, 1, 0, "2.6.2", t_get, t_set, t_act, t_read, t_write, t_name,
                 t_clear, t_swk, t_swkset, t_def};
 #define DRAW(t) fr_ui_draw(&u, &d, FR_UI_W, FR_UI_H, t)
 #define CHECK(c) do { if (!(c)) { bad++; printf("FAIL settings window: %s\n", #c); } } while (0)
