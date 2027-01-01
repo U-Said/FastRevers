@@ -1598,7 +1598,7 @@ DWORD WINAPI DownloadThread(void *param)
 #else
     else if (!upd::Download(url, zip, 32u << 20))
 #endif
-        job->error = T(L"Не удалось скачать архив с github.com.", L"Could not download the archive from github.com.");
+        job->error = T(L"Не удалось скачать обновление.", L"Could not download the update.");
     else if (upd::Sha256File(zip) != want)
         job->error = T(L"Контрольная сумма скачанного архива не совпала.", L"The checksum of the download does not match.");
     else if (!upd::ExtractFromZip(zip, L"FastRevers.exe", dir))
@@ -1644,7 +1644,7 @@ void InstallUpdate()
     g_updBusy = true;
     if (!g_updQuiet)
         Balloon(T(L"Обновление FastRevers", L"Updating FastRevers"),
-                T(L"Скачиваю новую версию с github.com…", L"Downloading the new version from github.com…"));
+                T(L"Скачиваю новую версию…", L"Downloading the new version…"));
     auto *job = new DownloadJob{g_updLatest, g_updJson, {}, nullptr};
     if (HANDLE t = CreateThread(nullptr, 0, DownloadThread, job, 0, nullptr)) {
         CloseHandle(t);

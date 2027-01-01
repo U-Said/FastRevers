@@ -853,7 +853,7 @@ static void InstallUpdate(void)
                             NSString *zip = [dir stringByAppendingPathComponent:kZipName];
                             if (err || !file || ((NSHTTPURLResponse *)resp).statusCode != 200 ||
                                 ![fm moveItemAtPath:file.path toPath:zip error:nil])
-                                error = L(@"Не удалось скачать архив с github.com.", @"Could not download the archive from github.com.");
+                                error = L(@"Не удалось скачать обновление.", @"Could not download the update.");
                             else if (![Sha256(zip) isEqualToString:want])
                                 error = L(@"Контрольная сумма скачанного архива не совпала.", @"The checksum of the download does not match.");
                             else {
