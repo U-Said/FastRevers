@@ -1,5 +1,5 @@
 # FastRevers
-<sub>Version 2.6.0 · Версия 2.6.0</sub>
+<sub>Version 2.6.1 · Версия 2.6.1</sub>
 
 <img src="docs/fastrevers-tablo.gif" width="200" alt="FastRevers">
 
@@ -19,7 +19,7 @@ Typed `ghbdtn` when you meant «привет»? FastRevers notices it when you p
 **Like FastRevers? [Support the project with a donation](https://app.lava.top/4179967925)** ([details](#support-the-project))
 
 ## Download
-<sub>FastRevers 2.6.0 · [all versions](https://github.com/U-Said/FastRevers/releases)</sub>
+<sub>FastRevers 2.6.1 · [all versions](https://github.com/U-Said/FastRevers/releases)</sub>
 
 | System | File |
 |---|---|
@@ -191,7 +191,7 @@ The “Tablo FR” icon (`art/`) was made for this project with the help of Chat
 **Нравится FastRevers? [Поддержите проект донатом](https://app.lava.top/4179967925)** ([подробнее](#поддержать-проект))
 
 ## Скачать
-<sub>FastRevers 2.6.0 · [все версии](https://github.com/U-Said/FastRevers/releases)</sub>
+<sub>FastRevers 2.6.1 · [все версии](https://github.com/U-Said/FastRevers/releases)</sub>
 
 | Система | Файл |
 |---|---|
