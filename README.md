@@ -163,7 +163,11 @@ FastRevers is free, ad-free and open source. If it is useful to you, you can say
 
 ## Code signing policy
 
-How releases are built, who commits and reviews changes and who approves signing: [CODE_SIGNING.md](CODE_SIGNING.md).
+**Current releases are not signed yet.** We are applying to the SignPath Foundation program for open-source projects. Once the project is accepted, Windows releases will use: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- **Committers, reviewers and approvers:** [U-Said](https://github.com/U-Said).
+- **Privacy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. See the [privacy policy](PRIVACY.md#privacy-policy).
+- **How releases are built and approved:** [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## Trademarks
 
@@ -353,7 +357,11 @@ FastRevers бесплатный, без рекламы и с открытым к
 
 ## Политика подписи кода (Code signing policy)
 
-Как собираются выпуски, кто вносит и проверяет изменения и кто утверждает подпись — в [CODE_SIGNING.md](CODE_SIGNING.md).
+**Нынешние выпуски пока не подписаны.** Мы подаём заявку в программу SignPath Foundation для открытых проектов. Если её одобрят, выпуски для Windows будут подписаны так: бесплатную подпись предоставляет [SignPath.io](https://about.signpath.io), сертификат — [SignPath Foundation](https://signpath.org).
+
+- **Изменения вносит и проверяет, подпись утверждает:** [U-Said](https://github.com/U-Said).
+- **Конфиденциальность:** программа ничего не передаёт по сети, пока об этом не попросит пользователь или тот, кто её устанавливает. Подробно — в [политике конфиденциальности](PRIVACY.md).
+- **Как собираются и утверждаются выпуски:** [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## Названия
 
