@@ -73,6 +73,12 @@ struct Key {
     bool shift, caps;
 };
 
+// A key the user pressed while a fix was waiting to be typed: held back and typed right after it.
+struct LateKey {
+    WORD vk, sc;
+    bool ext, shift, ctrl, alt;
+};
+
 // Work decided inside the keyboard hook and carried out right after it returns.
 struct Action {
     int selection;       // work on the selected text instead of retyping: one of the Sel values below
@@ -82,6 +88,7 @@ struct Action {
     HWND target;         // window whose layout is switched
     HKL hkl;             // layout to switch to
     std::wstring learn;  // word to add to the exceptions (an auto-fix was undone)
+    std::vector<LateKey> late;  // typed by the user before this fix was sent
 };
 
 HINSTANCE g_inst;
@@ -495,9 +502,50 @@ void AddKey(std::vector<INPUT> &in, WORD vk, WORD sc, DWORD flags)
     in.push_back(i);
 }
 
-void SendText(int erase, const std::wstring &text, WORD tail)
+struct ModKey {
+    WORD vk, sc;
+    DWORD ext;
+};
+const ModKey kCtrlAltWin[] = {{VK_LCONTROL, 0x1D, 0},  {VK_RCONTROL, 0x1D, KEYEVENTF_EXTENDEDKEY},
+                              {VK_LMENU, 0x38, 0},     {VK_RMENU, 0x38, KEYEVENTF_EXTENDEDKEY},
+                              {VK_LWIN, 0x5B, KEYEVENTF_EXTENDEDKEY}, {VK_RWIN, 0x5C, KEYEVENTF_EXTENDEDKEY}};
+
+// The keys pressed while the fix was waiting, with the modifiers they were pressed with.
+void AddLate(std::vector<INPUT> &in, const std::vector<LateKey> &late)
+{
+    bool shift = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0, ctrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0,
+         alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+    for (const LateKey &k : late) {
+        bool addCtrl = k.ctrl && !ctrl, addAlt = k.alt && !alt, addShift = k.shift && !shift;
+        if (addCtrl) AddKey(in, VK_LCONTROL, 0x1D, 0);
+        if (addAlt) AddKey(in, VK_LMENU, 0x38, 0);
+        if (addShift) AddKey(in, VK_LSHIFT, 0x2A, 0);
+        DWORD ext = k.ext ? KEYEVENTF_EXTENDEDKEY : 0;
+        AddKey(in, k.vk, k.sc, ext);
+        AddKey(in, k.vk, k.sc, ext | KEYEVENTF_KEYUP);
+        if (addShift) AddKey(in, VK_LSHIFT, 0x2A, KEYEVENTF_KEYUP);
+        if (addAlt) AddKey(in, VK_LMENU, 0x38, KEYEVENTF_KEYUP);
+        if (addCtrl) AddKey(in, VK_LCONTROL, 0x1D, KEYEVENTF_KEYUP);
+    }
+}
+
+void SendText(int erase, const std::wstring &text, WORD tail, const std::vector<LateKey> &late)
 {
     std::vector<INPUT> in;
+    // Ctrl, Alt or Win already pressed for the next shortcut (Alt+Shift, Ctrl+Shift, Win+Space) would turn each
+    // Backspace into Ctrl+Backspace, which deletes a whole word. They are let go here and pressed again at the end.
+    std::vector<ModKey> held;
+    bool altWin = false;
+    for (const ModKey &m : kCtrlAltWin)
+        if (GetAsyncKeyState(m.vk) & 0x8000) {
+            held.push_back(m);
+            altWin |= m.vk != VK_LCONTROL && m.vk != VK_RCONTROL;
+        }
+    // Alt and Win are let go while Ctrl is down, so that no menu bar or Start menu opens
+    if (altWin) AddKey(in, VK_LCONTROL, 0x1D, 0);
+    for (const ModKey &m : held)
+        if (m.vk != VK_LCONTROL) AddKey(in, m.vk, m.sc, m.ext | KEYEVENTF_KEYUP);
+    if (altWin || (!held.empty() && held[0].vk == VK_LCONTROL)) AddKey(in, VK_LCONTROL, 0x1D, KEYEVENTF_KEYUP);
     for (int i = 0; i < erase; i++) {
         AddKey(in, VK_BACK, 0x0E, 0);
         AddKey(in, VK_BACK, 0x0E, KEYEVENTF_KEYUP);
@@ -511,6 +559,8 @@ void SendText(int erase, const std::wstring &text, WORD tail)
         AddKey(in, tail, sc, 0);
         AddKey(in, tail, sc, KEYEVENTF_KEYUP);
     }
+    for (const ModKey &m : held) AddKey(in, m.vk, m.sc, m.ext);
+    AddLate(in, late);
     if (!in.empty()) SendInput((UINT)in.size(), in.data(), sizeof(INPUT));
 }
 
@@ -702,10 +752,20 @@ std::wstring ChangeCase(std::wstring s)
     return s;
 }
 
+// In a terminal Ctrl+C stops the running program or clears the typed line, so the selection is not touched there.
+bool IsTerminal(HWND fg)
+{
+    wchar_t cls[64];
+    if (!fg || !GetClassNameW(fg, cls, ARRAYSIZE(cls))) return false;
+    for (const wchar_t *t : {L"ConsoleWindowClass", L"CASCADIA_HOSTING_WINDOW_CLASS", L"mintty", L"PuTTY", L"KiTTY"})
+        if (_wcsicmp(cls, t) == 0) return true;
+    return false;
+}
+
 // Copies the selection, changes it (layout, case or transliteration), pastes it back, restores the clipboard.
 void ConvertSelection(int mode)
 {
-    if (g_selBusy) return;
+    if (g_selBusy || IsTerminal(GetForegroundWindow())) return;
     g_selBusy = true;
     HWND target;
     HKL en, ru;
@@ -750,7 +810,13 @@ void RunActions()
             ConvertSelection(a.selection);
             continue;
         }
-        SendText(a.erase, a.text, a.tail);
+        HWND now = nullptr;
+        FocusLayout(&now);
+        if (GetAncestor(now, GA_ROOT) != GetAncestor(a.target, GA_ROOT)) {  // another window came to the front meanwhile: its text must not be erased
+            SendText(0, L"", 0, a.late);
+            continue;
+        }
+        SendText(a.erase, a.text, a.tail, a.late);
         SwitchLayout(a.target, a.hkl);
         if (g_optSound) MessageBeep(MB_OK);
         if (!a.learn.empty()) AddException(a.learn);
@@ -765,6 +831,9 @@ void Queue(Action a)
 
 // ------------------------------------------------------------------ typing tracker (runs inside the hook)
 bool Held(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
+
+// A fix is queued but not typed yet.
+bool FixPending() { return !g_actions.empty() && !g_actions.back().selection; }
 
 bool EndsWithSpace() { return !g_buf.empty() && g_buf.back().vk == VK_SPACE; }
 
@@ -988,6 +1057,7 @@ bool OnKey(DWORD vk, DWORD sc, bool down)
     }
     if (IsCharVk(vk)) {
         HKL cur = FocusLayout(nullptr);
+        if (FixPending() && g_actions.back().hkl) cur = g_actions.back().hkl;  // about to be switched
         HKL expected = g_bufLayout ? g_bufLayout : g_bufHkl;
         if (EndsWithSpace() || g_buf.size() >= 100 || (expected && cur != expected))
             ClearBuf();  // a new word, or the layout was switched in the middle of one
@@ -1001,12 +1071,30 @@ bool OnKey(DWORD vk, DWORD sc, bool down)
     return false;
 }
 
+// A key pressed before the queued fix is typed would be erased by its Backspaces: it is typed after the fix.
+bool HoldBack(const KBDLLHOOKSTRUCT *k)
+{
+    switch (k->vkCode) {
+    case VK_SHIFT: case VK_LSHIFT: case VK_RSHIFT: case VK_CONTROL: case VK_LCONTROL: case VK_RCONTROL:
+    case VK_MENU: case VK_LMENU: case VK_RMENU: case VK_LWIN: case VK_RWIN:
+    case VK_CAPITAL: case VK_NUMLOCK: case VK_SCROLL: case VK_PACKET:
+        return false;
+    }
+    if (!FixPending() || Held(VK_LWIN) || Held(VK_RWIN)) return false;
+    g_actions.back().late.push_back({(WORD)k->vkCode, (WORD)k->scanCode, (k->flags & LLKHF_EXTENDED) != 0,
+                                     Held(VK_SHIFT), Held(VK_CONTROL), Held(VK_MENU)});
+    return true;
+}
+
 LRESULT CALLBACK KeyboardProc(int code, WPARAM wp, LPARAM lp)
 {
     if (code == HC_ACTION) {
         const KBDLLHOOKSTRUCT *k = (const KBDLLHOOKSTRUCT *)lp;
-        if (k->dwExtraInfo != kMagic && OnKey(k->vkCode, k->scanCode, wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN))
-            return 1;
+        if (k->dwExtraInfo != kMagic) {
+            bool down = wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN, pending = FixPending();
+            if (OnKey(k->vkCode, k->scanCode, down)) return 1;
+            if (down && pending && HoldBack(k)) return 1;
+        }
     }
     return CallNextHookEx(nullptr, code, wp, lp);
 }
