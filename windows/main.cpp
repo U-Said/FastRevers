@@ -129,6 +129,7 @@ HKL g_bufLayout = 0;             // layout the word is shown in after our own fi
 std::wstring g_lastAuto;         // the word as it was before the last auto-fix (learning on undo)
 HWND g_lastFg = 0;
 bool g_fgExcluded = false;
+bool g_fgRemote = false;  // a remote desktop window: the keys belong to the other computer
 bool g_caps = false, g_capsDown = false;
 bool g_shiftDown[2]{};
 bool g_shiftClean = false;
@@ -462,23 +463,28 @@ std::wstring MapText(std::wstring s, HKL en, HKL ru, bool toRu)
 }
 
 // ------------------------------------------------------------------ the active program
-bool IsExcludedProgram(HWND fg)
+// File name of the window's program without ".exe".
+std::wstring ProgramName(HWND fg)
 {
-    if (!fg) return false;
+    if (!fg) return {};
     DWORD pid = 0;
     GetWindowThreadProcessId(fg, &pid);
     HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (!h) return false;
+    if (!h) return {};
     wchar_t path[MAX_PATH * 2];
     DWORD n = ARRAYSIZE(path);
     BOOL ok = QueryFullProcessImageNameW(h, 0, path, &n);
     CloseHandle(h);
-    if (!ok) return false;
+    if (!ok) return {};
     std::wstring name(path, n);
     name.erase(0, name.find_last_of(L'\\') + 1);
     if (name.size() > 4 && _wcsicmp(name.c_str() + name.size() - 4, L".exe") == 0) name.resize(name.size() - 4);
-    return ls_app_excluded((const ls_char *)name.data(), (int)name.size());
+    return name;
 }
+
+// In a RustDesk window the words are fixed by FastRevers on the remote computer. Two copies answering the same
+// double Shift erase the word: RustDesk passes our Backspaces on, but not the letters typed as text.
+bool IsRemoteViewer(const std::wstring &name) { return _wcsicmp(name.c_str(), L"rustdesk") == 0; }
 
 // Classic password boxes (Win32 and WinForms edits); other programs are not detectable cheaply.
 bool IsPasswordBox(HWND w)
@@ -959,10 +965,31 @@ bool OnHotkey(DWORD vk)
     return false;
 }
 
+void CheckForeground()
+{
+    HWND fg = GetForegroundWindow();
+    if (fg == g_lastFg) return;
+    g_lastFg = fg;
+    std::wstring name = ProgramName(fg);
+    g_fgExcluded = ls_app_excluded((const ls_char *)name.data(), (int)name.size()) != 0;
+    g_fgRemote = IsRemoteViewer(name);
+    ClearBuf();
+}
+
 // true = swallow the key
 bool OnKey(DWORD vk, DWORD sc, bool down)
 {
     if (g_settingsWnd && GetForegroundWindow() == g_settingsWnd) return false;
+    CheckForeground();
+    if (g_fgRemote) {
+        if (vk == VK_CAPITAL) {
+            if (down && !g_capsDown) g_caps = !g_caps;
+            g_capsDown = down;
+        }
+        g_shiftDown[0] = g_shiftDown[1] = g_shiftClean = g_rctrlDown = g_rctrlClean = false;
+        g_lastTap = 0;
+        return false;
+    }
     if (vk == VK_CAPITAL && g_switchKey == SWK_CAPS && !Held(VK_SHIFT)) {
         // Caps Lock switches the layout; Shift+Caps Lock still turns capitals on and off
         bool repeat = down && g_capsDown;
@@ -1027,12 +1054,6 @@ bool OnKey(DWORD vk, DWORD sc, bool down)
     }
     g_rctrlClean = false;  // Right Ctrl was a part of a shortcut, not a press of its own
     if (OnHotkey(vk)) return true;
-    HWND fg = GetForegroundWindow();
-    if (fg != g_lastFg) {
-        g_lastFg = fg;
-        g_fgExcluded = IsExcludedProgram(fg);
-        ClearBuf();
-    }
     if (Held(VK_CONTROL) || Held(VK_MENU) || Held(VK_LWIN) || Held(VK_RWIN)) {
         ClearBuf();
         return false;
