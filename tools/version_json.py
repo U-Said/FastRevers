@@ -5,7 +5,7 @@ signatures (core/fr_verify.h), made here with the update key. The key is only on
 repository, on GitHub or on the website.
 
 Run it only after the release is marked "latest" on GitHub (that is, after VirusTotal):
-    python -I tools/version_json.py v2.6.2 D:/CLAUDE/FastRevers-site/public/version.json
+    python -I tools/version_json.py v2.6.3 D:/CLAUDE/FastRevers-site/public/version.json
 """
 import json
 import os

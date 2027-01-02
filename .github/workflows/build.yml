@@ -214,7 +214,7 @@ jobs:
       - name: README shows this version
         run: |
           V=$(sed -n 's/^#define LS_VERSION "\(.*\)"/\1/p' core/ls_core.h)
-          test "$(grep -c "FastRevers $V\|Version $V · Версия $V" README.md)" -ge 3 || { echo "README.md: set the version under the title and under Download/Скачать to $V"; exit 1; }
+          test "$(grep -c "v$V-\(beta\|stable\)" README.md)" -ge 3 || { echo "README.md: set the version under the title and under Download/Скачать to v$V-beta or v$V-stable"; exit 1; }
 
       - name: Build (glibc, Ubuntu 22.04)
         run: |
