@@ -4,6 +4,7 @@
 - **Committers and reviewers:** [U-Said](https://github.com/U-Said). Changes from other people (pull requests) are reviewed before they are merged.
 - **Approvers:** [U-Said](https://github.com/U-Said).
 - **Privacy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. See [PRIVACY.md](PRIVACY.md).
+- **Update key.** The app's own updater also checks an Ed25519 signature of the version, file name and SHA-256 (`core/fr_verify.c`). The private key is kept neither on the website nor in this repository.
 - **Uninstall:** see the README, section [Uninstall](README.md#uninstall).
 
 ---
@@ -14,4 +15,5 @@
 - **Изменения вносит и проверяет** [U-Said](https://github.com/U-Said). Чужие изменения (pull requests) проверяются перед принятием.
 - **Подпись утверждает** [U-Said](https://github.com/U-Said).
 - **Конфиденциальность:** программа ничего не передаёт по сети, пока пользователь сам этого не попросит. Подробно — в [PRIVACY.md](PRIVACY.md).
+- **Ключ обновлений.** Встроенное обновление проверяет ещё и подпись Ed25519 под номером версии, именем файла и SHA-256 (`core/fr_verify.c`). Закрытый ключ не хранится ни на сайте, ни в этом репозитории.
 - **Удаление:** README, раздел [«Удаление»](README.md#удаление).

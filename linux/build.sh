@@ -13,7 +13,7 @@ CFLAGS="-std=gnu11 -O2 -Wall -Wextra -Wno-format-truncation -Wno-unknown-warning
  -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIE -I$ROOT/core -I$ROOT/linux"
 LDFLAGS="-pie -Wl,-z,relro,-z,now -Wl,--as-needed"
 # shellcheck disable=SC2086
-$CC $CFLAGS -o "$OUT/fastreversd" "$ROOT/linux/daemon.c" "$ROOT/core/ls_core.c" $LDFLAGS -ldl
+$CC $CFLAGS -o "$OUT/fastreversd" "$ROOT/linux/daemon.c" "$ROOT/core/ls_core.c" "$ROOT/core/fr_verify.c" $LDFLAGS -ldl
 # shellcheck disable=SC2086
 $CC $CFLAGS -o "$OUT/fastrevers" "$ROOT/linux/agent.c" "$ROOT/core/ls_core.c" "$ROOT/core/fr_ui.c" $LDFLAGS -ldl
 # shellcheck disable=SC2086

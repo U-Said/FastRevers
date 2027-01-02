@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "fr_ui.h"
+#include "fr_verify.h"
 #include "ls_core.h"
 #include "resource.h"
 #include "update.h"
@@ -1614,6 +1615,9 @@ DWORD WINAPI DownloadThread(void *param)
     upd::Fetched got = upd::Fetched::NoDownload;
     if (want.size() != 64)
         job->error = T(L"В сведениях о версии нет контрольной суммы.", L"The version info has no checksum.");
+    else if (!fr_update_signed(job->version.c_str(), kZipName, want.c_str(),
+                               upd::JsonString(job->json, std::string(kZipName) + ".sig").c_str()))
+        job->error = T(L"Подпись обновления не подтверждена.", L"The signature of the update is not valid.");
 #ifdef LS_TEST_UPDATE
     else if (!TestEnv(L"FR_UPDATE_ZIP").empty() && !CopyFileW(TestEnv(L"FR_UPDATE_ZIP").c_str(), zip.c_str(), FALSE))
         job->error = L"test: cannot copy FR_UPDATE_ZIP";

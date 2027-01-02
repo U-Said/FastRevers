@@ -8,6 +8,7 @@
 #import <CommonCrypto/CommonDigest.h>
 
 #include "fr_ui.h"
+#include "fr_verify.h"
 #include "ls_core.h"
 
 static const int64_t kMagic = 0x4C53;          // marks our own events so the tap skips them
@@ -723,6 +724,7 @@ static NSString *const kZipName = @"FastRevers-macOS.zip";
 static const NSTimeInterval kUpdateEvery = 12 * 3600, kUpdateNotBefore = 120;
 static NSString *g_updLatest;        // newer version found, nil if none
 static NSDictionary *g_updFiles;     // file name -> SHA-256, from the same version.json
+static NSDictionary *g_updSigs;     // file name + ".sig" -> signature (core/fr_verify.h)
 static BOOL g_updBusy;
 static BOOL g_updPending;  // found by a scheduled check with "Install updates automatically" on: installed when idle
 static BOOL g_updQuiet;    // the running update was started by itself: on failure the usual offer, not an error
@@ -885,6 +887,12 @@ static void InstallUpdate(void)
         UpdateFailed(L(@"В сведениях о версии нет контрольной суммы.", @"The version info has no checksum."));
         return;
     }
+    id sig = g_updSigs[[kZipName stringByAppendingString:@".sig"]];
+    if (![sig isKindOfClass:NSString.class] ||
+        !fr_update_signed(g_updLatest.UTF8String, kZipName.UTF8String, want.UTF8String, [sig UTF8String])) {
+        UpdateFailed(L(@"Подпись обновления не подтверждена.", @"The signature of the update is not valid."));
+        return;
+    }
     g_updBusy = YES;
     DownloadUpdate(0, g_updLatest, want);
 }
@@ -923,6 +931,7 @@ static void CheckForUpdate(BOOL manual)
                             if (v && CompareVersions(v, @LS_VERSION) > 0) {
                                 g_updLatest = v;
                                 g_updFiles = [j[@"files"] isKindOfClass:NSDictionary.class] ? j[@"files"] : nil;
+                                g_updSigs = [j[@"signatures"] isKindOfClass:NSDictionary.class] ? j[@"signatures"] : nil;
                                 if (!manual && [ud boolForKey:@"updateAuto"] && !FromHomebrew()) {
                                     g_updPending = YES;  // UpdateTick installs it when nobody is typing
                                 } else if (manual || ![[ud stringForKey:@"updateShown"] isEqualToString:v]) {

@@ -13,10 +13,11 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 clang -std=c11 "${FLAGS[@]}" -c core/ls_core.c -o "$OUT/ls_core.o"
 clang -std=c11 "${FLAGS[@]}" -c core/fr_ui.c -o "$OUT/fr_ui.o"
-clang -fobjc-arc "${FLAGS[@]}" -Icore macos/main.m "$OUT/ls_core.o" "$OUT/fr_ui.o" \
+clang -std=c11 "${FLAGS[@]}" -c core/fr_verify.c -o "$OUT/fr_verify.o"
+clang -fobjc-arc "${FLAGS[@]}" -Icore macos/main.m "$OUT/ls_core.o" "$OUT/fr_ui.o" "$OUT/fr_verify.o" \
   -framework Cocoa -framework Carbon -framework ApplicationServices \
   -o "$APP/Contents/MacOS/FastRevers"
-clang -std=c11 "${FLAGS[@]}" core/coretest.c core/ls_core.c core/fr_ui.c -o "$OUT/coretest"
+clang -std=c11 "${FLAGS[@]}" core/coretest.c core/ls_core.c core/fr_ui.c core/fr_verify.c -o "$OUT/coretest"
 
 cp macos/Info.plist "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"

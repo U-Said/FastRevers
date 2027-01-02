@@ -28,7 +28,8 @@ Fetched DownloadVerified(const std::vector<std::wstring> &urls, const std::wstri
 // Extracts one file from a zip archive into dir with the tar.exe that ships with Windows 10 1803+.
 bool ExtractFromZip(const std::wstring &zip, const std::wstring &name, const std::wstring &dir);
 
-// version.json: {"version":"2.6.2","files":{"FastRevers-Windows.zip":"<sha256>",...}}
+// version.json: {"version":"2.6.2","files":{"FastRevers-Windows.zip":"<sha256>",...},
+//                "signatures":{"FastRevers-Windows.zip.sig":"<Ed25519, see core/fr_verify.h>",...}}
 std::string JsonString(const std::string &json, const std::string &key);
 // Compares "x.y.z" numbers: <0, 0, >0.
 int CompareVersions(const std::string &a, const std::string &b);

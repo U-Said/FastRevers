@@ -2,7 +2,8 @@
 # FastRevers for Linux: installs the latest version. Started by the service (as root) when the user chooses
 # "Update" in the FastRevers menu; can also be run by hand:  sudo /opt/fastrevers/fastrevers-update
 # The version number and the SHA-256 of the archive come from fastrevers.com/version.json, the archive itself from
-# our site, or from the GitHub release if that fails; it is installed only if its SHA-256 matches.
+# our site, or from the GitHub release if that fails; it is installed only if its SHA-256 matches
+# and the version, the file name and the SHA-256 are signed with the update key (core/fr_verify.c).
 set -eu
 
 PREFIX=/opt/fastrevers
@@ -33,6 +34,7 @@ chmod 700 "$WORK"
 fetch https://fastrevers.com/version.json "$WORK/version.json" 65536
 VER=$(tr -d '\n\r' < "$WORK/version.json" | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([0-9.]*\)".*/\1/p')
 SHA=$(tr -d '\n\r' < "$WORK/version.json" | sed -n "s/.*\"$NAME\"[[:space:]]*:[[:space:]]*\"\([0-9a-f]\{64\}\)\".*/\1/p")
+SIG=$(tr -d '\n\r' < "$WORK/version.json" | sed -n "s/.*\"$NAME\.sig\"[[:space:]]*:[[:space:]]*\"\([0-9a-f]\{128\}\)\".*/\1/p")
 CUR=$(cat "$PREFIX/VERSION" 2>/dev/null || echo 0)
 if [ -z "$VER" ] || [ -z "$SHA" ]; then echo "no Linux build in version.json"; exit 1; fi
 
@@ -42,6 +44,9 @@ newer() {  # is $1 newer than $2
 }
 if ! newer "$VER" "$CUR"; then echo "up to date: $CUR"; exit 0; fi
 
+if ! "$PREFIX/fastreversd" --verify-update "$VER" "$NAME" "$SHA" "$SIG"; then
+    echo "version.json is not signed with the FastRevers update key: not installed"; rm -rf "$WORK"; exit 1
+fi
 echo "installing $VER over $CUR"
 OK=
 for BASE in https://dl.fastrevers.com https://github.com/U-Said/FastRevers/releases/download; do

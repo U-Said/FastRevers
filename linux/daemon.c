@@ -33,6 +33,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "fr_verify.h"
 #include "ls_core.h"
 #include "proto.h"
 
@@ -1035,6 +1036,9 @@ int main(int argc, char **argv)
         if (!strcmp(argv[i], "--version")) {
             printf("fastreversd %s\n", LS_VERSION);
             return 0;
+        } else if (!strcmp(argv[i], "--verify-update") && i + 4 < argc) {
+            /* for fastrevers-update: VERSION FILE SHA256 SIGNATURE; 0 if signed with the update key */
+            return fr_update_signed(argv[i + 1], argv[i + 2], argv[i + 3], argv[i + 4]) ? 0 : 1;
         } else if (!strcmp(argv[i], "--verbose")) {
             g_verbose = 1;
         } else if (!strcmp(argv[i], "--socket") && i + 1 < argc) {
