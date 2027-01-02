@@ -1609,18 +1609,22 @@ DWORD WINAPI DownloadThread(void *param)
     DeleteFileW(exe.c_str());
     std::string want = upd::JsonString(job->json, kZipName);
     for (auto &c : want) c = (char)tolower((unsigned char)c);
-    std::wstring url = std::wstring(upd::kReleaseBase) + L"v" + Wide(job->version) + L"/" + Wide(kZipName);
+    std::vector<std::wstring> urls;
+    for (auto base : upd::kReleaseBases) urls.push_back(std::wstring(base) + L"v" + Wide(job->version) + L"/" + Wide(kZipName));
+    upd::Fetched got = upd::Fetched::NoDownload;
     if (want.size() != 64)
         job->error = T(L"В сведениях о версии нет контрольной суммы.", L"The version info has no checksum.");
 #ifdef LS_TEST_UPDATE
     else if (!TestEnv(L"FR_UPDATE_ZIP").empty() && !CopyFileW(TestEnv(L"FR_UPDATE_ZIP").c_str(), zip.c_str(), FALSE))
         job->error = L"test: cannot copy FR_UPDATE_ZIP";
-    else if (TestEnv(L"FR_UPDATE_ZIP").empty() && !upd::Download(url, zip, 32u << 20))
+    else if ((got = TestEnv(L"FR_UPDATE_ZIP").empty()   ? upd::DownloadVerified(urls, zip, 32u << 20, want)
+                    : upd::Sha256File(zip) == want ? upd::Fetched::Ok
+                                                   : upd::Fetched::WrongHash) == upd::Fetched::NoDownload)
 #else
-    else if (!upd::Download(url, zip, 32u << 20))
+    else if ((got = upd::DownloadVerified(urls, zip, 32u << 20, want)) == upd::Fetched::NoDownload)
 #endif
         job->error = T(L"Не удалось скачать обновление.", L"Could not download the update.");
-    else if (upd::Sha256File(zip) != want)
+    else if (got == upd::Fetched::WrongHash)
         job->error = T(L"Контрольная сумма скачанного архива не совпала.", L"The checksum of the download does not match.");
     else if (!upd::ExtractFromZip(zip, L"FastRevers.exe", dir))
         job->error = T(L"Не удалось распаковать архив.", L"Could not unpack the archive.");

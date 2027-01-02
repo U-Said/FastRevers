@@ -3,13 +3,16 @@
 // a plain GET with the User-Agent "FastRevers", no cookies, no identifiers.
 #pragma once
 #include <string>
+#include <vector>
 
 namespace upd {
 
 // Where the latest version number is published (only after a release is marked "latest" on GitHub).
 constexpr const wchar_t *kVersionUrl = L"https://fastrevers.com/version.json";
-// Release files are downloaded from github.com only.
-constexpr const wchar_t *kReleaseBase = L"https://github.com/U-Said/FastRevers/releases/download/";
+// Release files: our own site first, GitHub if the site fails or gives a file with a wrong SHA-256.
+// Both keep them as <base>v<version>/<file name>.
+constexpr const wchar_t *kReleaseBases[] = {L"https://dl.fastrevers.com/",
+                                            L"https://github.com/U-Said/FastRevers/releases/download/"};
 
 // GET over HTTPS (redirects followed). Returns false on any error; body is capped at maxBytes.
 bool Get(const std::wstring &url, std::string &body, size_t maxBytes);
@@ -17,6 +20,11 @@ bool Get(const std::wstring &url, std::string &body, size_t maxBytes);
 bool Download(const std::wstring &url, const std::wstring &path, size_t maxBytes);
 // SHA-256 of a file, lowercase hex; empty on error.
 std::string Sha256File(const std::wstring &path);
+enum class Fetched { Ok, NoDownload, WrongHash };
+// Tries the addresses in order until one gives a file with this SHA-256 (lowercase hex). On failure no file is left;
+// WrongHash if at least one address gave a file, but a wrong one.
+Fetched DownloadVerified(const std::vector<std::wstring> &urls, const std::wstring &path, size_t maxBytes,
+                         const std::string &sha256);
 // Extracts one file from a zip archive into dir with the tar.exe that ships with Windows 10 1803+.
 bool ExtractFromZip(const std::wstring &zip, const std::wstring &name, const std::wstring &dir);
 

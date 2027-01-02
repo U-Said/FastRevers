@@ -2,7 +2,7 @@
 # FastRevers for Linux: installs the latest version. Started by the service (as root) when the user chooses
 # "Update" in the FastRevers menu; can also be run by hand:  sudo /opt/fastrevers/fastrevers-update
 # The version number and the SHA-256 of the archive come from fastrevers.com/version.json, the archive itself from
-# the GitHub release; it is installed only if its SHA-256 matches.
+# our site, or from the GitHub release if that fails; it is installed only if its SHA-256 matches.
 set -eu
 
 PREFIX=/opt/fastrevers
@@ -18,10 +18,10 @@ echo "--- $(date -u '+%Y-%m-%d %H:%M:%S') update check"
 
 fetch() {  # fetch URL FILE [MAXBYTES]
     if command -v curl >/dev/null 2>&1; then
-        curl -fsSL --proto '=https' --proto-redir '=https' --max-time 300 -A FastRevers \
+        curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 300 -A FastRevers \
             ${3:+--max-filesize "$3"} -o "$2" "$1"
     else
-        wget -q --https-only --no-cookies -U FastRevers --timeout=60 -O "$2" "$1"
+        wget -q --https-only --no-cookies -U FastRevers --timeout=60 --tries=2 -O "$2" "$1"
     fi
 }
 
@@ -43,9 +43,14 @@ newer() {  # is $1 newer than $2
 if ! newer "$VER" "$CUR"; then echo "up to date: $CUR"; exit 0; fi
 
 echo "installing $VER over $CUR"
-fetch "https://github.com/U-Said/FastRevers/releases/download/v$VER/$NAME" "$WORK/$NAME" 52428800
-GOT=$(sha256sum "$WORK/$NAME" | cut -d' ' -f1)
-if [ "$GOT" != "$SHA" ]; then echo "SHA-256 mismatch: $GOT, expected $SHA"; rm -rf "$WORK"; exit 1; fi
+OK=
+for BASE in https://dl.fastrevers.com https://github.com/U-Said/FastRevers/releases/download; do
+    if ! fetch "$BASE/v$VER/$NAME" "$WORK/$NAME" 52428800; then echo "no download from $BASE"; continue; fi
+    GOT=$(sha256sum "$WORK/$NAME" | cut -d' ' -f1)
+    if [ "$GOT" = "$SHA" ]; then OK=1; echo "downloaded from $BASE"; break; fi
+    echo "SHA-256 mismatch from $BASE: $GOT, expected $SHA"
+done
+if [ -z "$OK" ]; then rm -rf "$WORK"; exit 1; fi
 tar -xzf "$WORK/$NAME" -C "$WORK" --no-same-owner
 DIR="$WORK/FastRevers-Linux-$ARCH"
 [ -f "$DIR/install.sh" ] || { echo "the archive has no install.sh"; exit 1; }

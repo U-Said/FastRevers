@@ -715,9 +715,10 @@ static void AdoptOldLogin(void)
 // Owner's rule (12.12.2026): a check for a new version at least every 12 hours and an update in one click.
 // The check runs only after the user said yes (window at first start, or the menu): a plain GET of
 // fastrevers.com/version.json with the User-Agent "FastRevers", no cookies, nothing typed, no identifiers.
-// The update itself comes from github.com and is checked against the SHA-256 in version.json.
+// The update itself comes from our site, or from GitHub if that fails, and is checked against the SHA-256 in version.json.
 static NSString *const kVersionURL = @"https://fastrevers.com/version.json";
-static NSString *const kReleaseBase = @"https://github.com/U-Said/FastRevers/releases/download/";
+static NSString *const kReleaseBases[] = {@"https://dl.fastrevers.com/",
+                                          @"https://github.com/U-Said/FastRevers/releases/download/"};
 static NSString *const kZipName = @"FastRevers-macOS.zip";
 static const NSTimeInterval kUpdateEvery = 12 * 3600, kUpdateNotBefore = 120;
 static NSString *g_updLatest;        // newer version found, nil if none
@@ -818,6 +819,50 @@ static void Replace(NSString *freshApp)
     [NSApp terminate:nil];
 }
 
+// Downloads the archive from kReleaseBases[i]; if that fails or the SHA-256 is wrong, from the next address.
+static void DownloadUpdate(NSUInteger i, NSString *version, NSString *want)
+{
+    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"%@v%@/%@", kReleaseBases[i], version, kZipName]];
+    [[UpdateSession() downloadTaskWithURL:url
+                        completionHandler:^(NSURL *file, NSURLResponse *resp, NSError *err) {
+                            NSString *error = nil, *fresh = nil;
+                            BOOL verified = NO;
+                            NSFileManager *fm = NSFileManager.defaultManager;
+                            NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"FastRevers-update"];
+                            [fm removeItemAtPath:dir error:nil];
+                            [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+                            NSString *zip = [dir stringByAppendingPathComponent:kZipName];
+                            if (err || !file || ((NSHTTPURLResponse *)resp).statusCode != 200 ||
+                                ![fm moveItemAtPath:file.path toPath:zip error:nil])
+                                error = L(@"Не удалось скачать обновление.", @"Could not download the update.");
+                            else if (![Sha256(zip) isEqualToString:want])
+                                error = L(@"Контрольная сумма скачанного архива не совпала.", @"The checksum of the download does not match.");
+                            else {
+                                verified = YES;  // from here on another address cannot help
+                                NSTask *t = [NSTask new];
+                                t.launchPath = @"/usr/bin/ditto";
+                                t.arguments = @[ @"-x", @"-k", zip, dir ];
+                                @try {
+                                    [t launch];
+                                    [t waitUntilExit];
+                                } @catch (NSException *e) {
+                                }
+                                fresh = [dir stringByAppendingPathComponent:@"FastRevers.app"];
+                                if (t.terminationStatus != 0 || ![fm fileExistsAtPath:fresh])
+                                    error = L(@"Не удалось распаковать архив.", @"Could not unpack the archive.");
+                            }
+                            dispatch_async(dispatch_get_main_queue(), ^{
+                                if (error && !verified && i + 1 < sizeof kReleaseBases / sizeof *kReleaseBases) {
+                                    DownloadUpdate(i + 1, version, want);
+                                    return;
+                                }
+                                g_updBusy = NO;
+                                if (error) UpdateFailed(error);
+                                else Replace(fresh);
+                            });
+                        }] resume];
+}
+
 static void InstallUpdate(void)
 {
     if (!g_updLatest || g_updBusy) return;
@@ -841,40 +886,7 @@ static void InstallUpdate(void)
         return;
     }
     g_updBusy = YES;
-    NSString *version = g_updLatest;
-    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"%@v%@/%@", kReleaseBase, version, kZipName]];
-    [[UpdateSession() downloadTaskWithURL:url
-                        completionHandler:^(NSURL *file, NSURLResponse *resp, NSError *err) {
-                            NSString *error = nil, *fresh = nil;
-                            NSFileManager *fm = NSFileManager.defaultManager;
-                            NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"FastRevers-update"];
-                            [fm removeItemAtPath:dir error:nil];
-                            [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
-                            NSString *zip = [dir stringByAppendingPathComponent:kZipName];
-                            if (err || !file || ((NSHTTPURLResponse *)resp).statusCode != 200 ||
-                                ![fm moveItemAtPath:file.path toPath:zip error:nil])
-                                error = L(@"Не удалось скачать обновление.", @"Could not download the update.");
-                            else if (![Sha256(zip) isEqualToString:want])
-                                error = L(@"Контрольная сумма скачанного архива не совпала.", @"The checksum of the download does not match.");
-                            else {
-                                NSTask *t = [NSTask new];
-                                t.launchPath = @"/usr/bin/ditto";
-                                t.arguments = @[ @"-x", @"-k", zip, dir ];
-                                @try {
-                                    [t launch];
-                                    [t waitUntilExit];
-                                } @catch (NSException *e) {
-                                }
-                                fresh = [dir stringByAppendingPathComponent:@"FastRevers.app"];
-                                if (t.terminationStatus != 0 || ![fm fileExistsAtPath:fresh])
-                                    error = L(@"Не удалось распаковать архив.", @"Could not unpack the archive.");
-                            }
-                            dispatch_async(dispatch_get_main_queue(), ^{
-                                g_updBusy = NO;
-                                if (error) UpdateFailed(error);
-                                else Replace(fresh);
-                            });
-                        }] resume];
+    DownloadUpdate(0, g_updLatest, want);
 }
 
 static void OfferUpdate(void)

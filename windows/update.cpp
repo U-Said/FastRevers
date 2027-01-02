@@ -6,7 +6,6 @@
 #include <winhttp.h>
 
 #include <cstdio>
-#include <vector>
 
 namespace upd {
 namespace {
@@ -115,6 +114,19 @@ std::string Sha256File(const std::wstring &path)
     if (alg) BCryptCloseAlgorithmProvider(alg, 0);
     CloseHandle(f);
     return hex;
+}
+
+Fetched DownloadVerified(const std::vector<std::wstring> &urls, const std::wstring &path, size_t maxBytes,
+                         const std::string &sha256)
+{
+    Fetched result = Fetched::NoDownload;
+    for (const auto &url : urls) {
+        if (!Download(url, path, maxBytes)) continue;
+        if (Sha256File(path) == sha256) return Fetched::Ok;
+        DeleteFileW(path.c_str());
+        result = Fetched::WrongHash;
+    }
+    return result;
 }
 
 bool ExtractFromZip(const std::wstring &zip, const std::wstring &name, const std::wstring &dir)
